@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/resend/resend-go/v4"
@@ -92,10 +93,17 @@ func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"email": schema.StringAttribute{
 				MarkdownDescription: "The contact's email address, unique in the account. Resend stores it " +
-					"lower-cased; a value differing only in case is the same address. Updated in place. It " +
-					"can also be used to import the contact.",
+					"lower-cased; a value differing only in case is the same address. **Changing it, other " +
+					"than its case, forces a new contact**, as Resend's update API does not take an email: the " +
+					"new contact has a new `id`, so `resend_contact_segment` and " +
+					"`resend_contact_topic_subscription` resources that reference it are replaced too, and " +
+					"segment memberships and topic subscriptions made outside Terraform are lost. It can also " +
+					"be used to import the contact.",
 				Required:   true,
 				CustomType: tfx.LowercaseEqualType{},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplaceIf(requiresReplaceUnlessCaseOnly, emailReplaceDescription, emailReplaceDescription),
+				},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(regexp.MustCompile(emailPattern), "must be an email address"),
 				},
@@ -125,11 +133,12 @@ func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"must suit its type: give a `number` property `36`, not `\"36\"`. The attribute is " +
 					"dynamically typed so values can mix strings and numbers. **Only the keys you configure " +
 					"are managed:** other properties on the contact (set elsewhere, or fallback values " +
-					"Resend reports) are ignored, and omitting `properties` leaves them all alone. A " +
-					"configured property changed outside Terraform shows as a change to revert. Updated in " +
-					"place; a key removed from the configuration is removed from the contact. After an " +
-					"import every property is read, so the first plan may propose removing those you do not " +
-					"list.",
+					"Resend reports) are ignored. A configured property changed outside Terraform shows as a " +
+					"change to revert. Updated in place; a key removed from `properties` is removed from the " +
+					"contact. Omitting `properties` altogether, or removing it, manages none and leaves every " +
+					"property on the contact as it is. After an import every property is read; if the " +
+					"configuration omits `properties`, the first plan shows it changing to null, which " +
+					"changes nothing in Resend.",
 				Optional:   true,
 				Validators: []validator.Dynamic{propertiesValidator{}},
 			},
@@ -140,6 +149,12 @@ func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 		},
 	}
+}
+
+const emailReplaceDescription = "Changing the email, other than its case, forces a new contact."
+
+func requiresReplaceUnlessCaseOnly(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+	resp.RequiresReplace = !strings.EqualFold(req.StateValue.ValueString(), req.PlanValue.ValueString())
 }
 
 func (r *contactResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
@@ -262,7 +277,6 @@ func (r *contactResource) Update(ctx context.Context, req resource.UpdateRequest
 	id := state.ID.ValueString()
 	// Null names and removed properties are sent as null, clearing them.
 	if err := r.client.X.UpdateContact(ctx, id, resendx.UpdateContactRequest{
-		Email:        plan.Email.ValueString(),
 		FirstName:    plan.FirstName.ValueStringPointer(),
 		LastName:     plan.LastName.ValueStringPointer(),
 		Unsubscribed: tfx.KnownBoolPointer(plan.Unsubscribed),

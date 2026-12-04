@@ -7,6 +7,7 @@ package contact
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -125,10 +126,15 @@ func dynamicElements(d types.Dynamic) (map[string]attr.Value, *basetypes.MapValu
 }
 
 // propertiesRequest maps planned properties to strings or float64s for the
-// API. Keys in prior (the state) missing from the plan map to nil, removing
-// them.
+// API. Keys in prior (the state) missing from a known plan map to nil,
+// removing them. A null plan leaves every property alone: an unset
+// attribute manages none, even when prior holds every property after an
+// import.
 func propertiesRequest(plan, prior types.Dynamic, diags *diag.Diagnostics) map[string]any {
 	out := map[string]any{}
+	if plan.IsNull() {
+		return out
+	}
 	priorElems, _ := dynamicElements(prior)
 	for k := range priorElems {
 		out[k] = nil
@@ -200,7 +206,7 @@ func (propertiesValidator) ValidateDynamic(_ context.Context, req validator.Dyna
 func listContacts(ctx context.Context, sdk *resend.Client, segmentID string, maxItems int) ([]resend.Contact, error) {
 	return tfx.ListUpTo(ctx, maxItems, func(ctx context.Context, opts *resend.ListOptions) ([]resend.Contact, bool, error) {
 		resp, err := sdk.Contacts.ListWithContext(ctx, &resend.ListContactsOptions{
-			SegmentId: segmentID, Limit: opts.Limit, After: opts.After,
+			SegmentId: url.PathEscape(segmentID), Limit: opts.Limit, After: opts.After,
 		})
 		return resp.Data, resp.HasMore, err
 	}, func(c resend.Contact) string { return c.Id })
@@ -212,7 +218,7 @@ func contactID(ctx context.Context, sdk *resend.Client, idOrEmail string) (strin
 	if !strings.Contains(idOrEmail, "@") {
 		return idOrEmail, nil
 	}
-	c, err := sdk.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: idOrEmail})
+	c, err := sdk.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(idOrEmail)})
 	return c.Id, err
 }
 

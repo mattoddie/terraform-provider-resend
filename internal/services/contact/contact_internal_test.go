@@ -90,6 +90,19 @@ func TestPropertiesRequest_RemovesDroppedKeys(t *testing.T) {
 	}
 }
 
+// TestPropertiesRequest_NullPlanKeepsAll checks that an unset properties
+// attribute removes nothing, even with every property in the prior state
+// (after an import).
+func TestPropertiesRequest_NullPlanKeepsAll(t *testing.T) {
+	prior := types.DynamicValue(types.ObjectValueMust(
+		map[string]attr.Type{"city": types.StringType},
+		map[string]attr.Value{"city": types.StringValue("London")}))
+	var diags diag.Diagnostics
+	if got := propertiesRequest(types.DynamicNull(), prior, &diags); diags.HasError() || len(got) != 0 {
+		t.Errorf("got %v (diags %v), want nothing", got, diags)
+	}
+}
+
 // TestTopicSubscriptionDelete_TopicGone checks that destroying a subscription
 // whose topic no longer exists sends nothing and reports no error.
 func TestTopicSubscriptionDelete_TopicGone(t *testing.T) {

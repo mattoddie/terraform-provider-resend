@@ -8,10 +8,10 @@ import (
 )
 
 // UpdateContactRequest is the body of PATCH /contacts/{id}. Unlike the SDK's
-// it sends null to clear a nil FirstName, LastName or property value. Email
-// is always sent; a nil Unsubscribed and empty Properties are left out.
+// it sends null to clear a nil FirstName, LastName or property value, and it
+// has no email: the API reference lists none for this endpoint. A nil
+// Unsubscribed and empty Properties are left out.
 type UpdateContactRequest struct {
-	Email        string
 	FirstName    *string
 	LastName     *string
 	Unsubscribed *bool
@@ -22,7 +22,6 @@ type UpdateContactRequest struct {
 // MarshalJSON encodes the request, with null for cleared fields.
 func (r UpdateContactRequest) MarshalJSON() ([]byte, error) {
 	body := map[string]any{
-		"email":      r.Email,
 		"first_name": r.FirstName,
 		"last_name":  r.LastName,
 	}
