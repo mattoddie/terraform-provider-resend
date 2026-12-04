@@ -71,9 +71,22 @@ data "resend_contacts" "imported" {
 data "resend_contact" "a" {
   email = "` + a + `"
 }
+
+data "resend_contact_imports" "all" {}
 `,
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue("data.resend_contacts.imported", tfjsonpath.New("contacts"), knownvalue.ListSizeExact(2)),
+					// The newest import is the action's.
+					statecheck.ExpectKnownValue("data.resend_contact_imports.all", tfjsonpath.New("imports").AtSliceIndex(0), knownvalue.ObjectExact(map[string]knownvalue.Check{
+						"id":           knownvalue.NotNull(),
+						"status":       str("completed"),
+						"created_at":   knownvalue.NotNull(),
+						"completed_at": knownvalue.NotNull(),
+						"counts": knownvalue.ObjectExact(map[string]knownvalue.Check{
+							"total": knownvalue.Int64Exact(2), "created": knownvalue.Int64Exact(2), "updated": knownvalue.Int64Exact(0),
+							"skipped": knownvalue.Int64Exact(0), "failed": knownvalue.Int64Exact(0),
+						}),
+					})),
 					statecheck.ExpectKnownValue("data.resend_contact.a", tfjsonpath.New("first_name"), str("Ada")),
 					expectContactSubscription(a, "opt_out"),
 				},

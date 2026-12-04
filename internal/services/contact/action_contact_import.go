@@ -65,7 +65,8 @@ func (a *importAction) Schema(_ context.Context, _ action.SchemaRequest, resp *a
 			"segments and subscribing them to topics, and waits for the import to finish, polling every 5 " +
 			"seconds for at most 30 minutes. It reports how many contacts were created, updated, skipped and " +
 			"failed. Imported contacts are not managed by Terraform. Set exactly one of `csv` and " +
-			"`csv_file`; the first row names the columns.",
+			"`csv_file`; the first row names the columns. The `resend_contact_imports` data source lists " +
+			"past imports.",
 		Attributes: map[string]schema.Attribute{
 			"csv": schema.StringAttribute{
 				MarkdownDescription: "The CSV content. Exactly one of `csv` and `csv_file` must be set.",

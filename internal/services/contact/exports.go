@@ -17,7 +17,7 @@ func Resources() []func() resource.Resource {
 
 // DataSources returns the area's data sources.
 func DataSources() []func() datasource.DataSource {
-	return []func() datasource.DataSource{NewContactDataSource, NewContactsDataSource}
+	return []func() datasource.DataSource{NewContactDataSource, NewContactsDataSource, NewContactImportsDataSource}
 }
 
 // ListResources returns the area's list resources.
