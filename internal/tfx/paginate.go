@@ -2,6 +2,7 @@ package tfx
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/resend/resend-go/v4"
 )
@@ -20,6 +21,8 @@ func ListAll[T any](
 
 // ListUpTo is ListAll stopping at max items (max <= 0 means no limit), so
 // list resources honour Terraform's limit without reading a large account.
+// It fails rather than loop forever if a page ends with an item that ended
+// an earlier page, which would make the next cursor repeat.
 func ListUpTo[T any](
 	ctx context.Context,
 	maxItems int,
@@ -28,6 +31,7 @@ func ListUpTo[T any](
 ) ([]T, error) {
 	var all []T
 	var after *string
+	seen := map[string]bool{}
 	for {
 		limit := listPageSize
 		items, hasMore, err := page(ctx, &resend.ListOptions{Limit: &limit, After: after})
@@ -42,6 +46,11 @@ func ListUpTo[T any](
 			return all, nil
 		}
 		last := id(items[len(items)-1])
+		if seen[last] {
+			return nil, fmt.Errorf("the Resend API returned the page after %q again, so listing would never end; "+
+				"please report this", last)
+		}
+		seen[last] = true
 		after = &last
 	}
 }

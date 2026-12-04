@@ -84,6 +84,33 @@ func TestListUpTo_StopsAtMax(t *testing.T) {
 	}
 }
 
+// TestListAll_RepeatingCursor checks a page that ends where an earlier one
+// did is an error, not an endless loop.
+func TestListAll_RepeatingCursor(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		pages [][]item
+	}{
+		{name: "same page again", pages: [][]item{{{ID: "a"}, {ID: "b"}}}},
+		{name: "cycle", pages: [][]item{{{ID: "a"}}, {{ID: "b"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			_, err := tfx.ListAll(context.Background(),
+				func(context.Context, *resend.ListOptions) ([]item, bool, error) {
+					calls++
+					if calls > 10 {
+						t.Fatal("ListAll kept paging")
+					}
+					return tc.pages[(calls-1)%len(tc.pages)], true, nil
+				}, func(i item) string { return i.ID })
+			if err == nil || !strings.Contains(err.Error(), "never end") {
+				t.Fatalf("err = %v, want a repeated-cursor error", err)
+			}
+		})
+	}
+}
+
 func TestListAll_PropagatesError(t *testing.T) {
 	boom := errors.New("boom")
 	calls := 0
