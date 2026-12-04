@@ -192,7 +192,7 @@ func TestAccEmailSendAction_templateFrom(t *testing.T) {
 			Config: trigger("send", "action.resend_email_send.test") + action("resend_email_send", "test", `
     to       = ["someone@example.com"]
     template = { id = "tmpl-without-from" }`),
-			ExpectError: regexp.MustCompile("Missing `from` field"),
+			ExpectError: regexp.MustCompile("Missing `from`\\s+field"),
 		})
 	})
 }

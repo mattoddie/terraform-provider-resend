@@ -9,7 +9,7 @@ All notable changes to this provider are recorded here. The format follows [Keep
 - Requests are spaced evenly at `requests_per_second`, so the start of a run, or the first second after an idle spell, no longer sends up to twice the limit and draws 429s.
 - A server that accepts a connection but never responds no longer hangs `terraform apply`: the attempt fails after 60 seconds without a response (retried only when safe), and TLS handshakes time out after 10 seconds.
 - Errors a retry cannot fix (an unknown host, such as a typo in `base_url`, or a failed TLS certificate check) are reported at once instead of after about 15 seconds of retries.
-- New `RESEND_MAX_RETRIES` environment variable, used when `max_retries` is unset.
+- New `RESEND_MAX_RETRIES` environment variable, used when `max_retries` is unset. `max_retries` is now at most 100.
 - Listing stops with an error instead of looping if the API returns the same page again.
 
 ### Domains

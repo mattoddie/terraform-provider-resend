@@ -54,6 +54,9 @@ func baseTransport() *http.Transport {
 }
 
 // Config holds the resolved settings New builds clients from.
+// MaxRetriesLimit is the largest max_retries the provider accepts.
+const MaxRetriesLimit = 100
+
 type Config struct {
 	APIKey string
 	// BaseURL is the absolute API base URL; a trailing slash is added.
@@ -74,6 +77,10 @@ func New(cfg Config) (*Clients, error) {
 	u, err := ParseBaseURL(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("base URL %w", err)
+	}
+
+	if cfg.MaxRetries < 0 || cfg.MaxRetries > MaxRetriesLimit {
+		return nil, fmt.Errorf("max retries must be between 0 and %d, got %d", MaxRetriesLimit, cfg.MaxRetries)
 	}
 
 	// No http.Client Timeout: rate limiting and retries can exceed any fixed

@@ -60,7 +60,7 @@ Set the API key with `api_key` or the `RESEND_API_KEY` environment variable; the
 
 - `api_key` (String, Sensitive) Resend API key (starts with `re_`). Can also be set with the `RESEND_API_KEY` environment variable.
 - `base_url` (String) Base URL of the Resend API. Defaults to `https://api.resend.com/`; a missing trailing `/` is added. Can also be set with the `RESEND_BASE_URL` environment variable.
-- `max_retries` (Number) Maximum retries after a rate limit (`429`) or transient server error. `0` disables retries. Defaults to `5`. Can also be set with the `RESEND_MAX_RETRIES` environment variable.
+- `max_retries` (Number) Maximum retries after a rate limit (`429`) or transient server error. `0` disables retries. Defaults to `5`, at most `100`. Can also be set with the `RESEND_MAX_RETRIES` environment variable.
 - `requests_per_second` (Number) Maximum API requests per second, shared across all resources. Must be greater than 0. Defaults to `10`. Can also be set with the `RESEND_REQUESTS_PER_SECOND` environment variable.
 
 ## Terraform and OpenTofu versions
