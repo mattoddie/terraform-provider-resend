@@ -36,7 +36,7 @@ resource "resend_event" "order_shipped" {
 
 ### Required
 
-- `name` (String) The event name, for example `user.created`; unique in the account. The `resend:` prefix is reserved. **Changing it forces a new event.**
+- `name` (String) The event name, for example `user.created`; unique in the account, so creating one whose name is taken fails: import it instead. The `resend:` prefix is reserved. **Changing it forces a new event.**
 
 ### Optional
 
