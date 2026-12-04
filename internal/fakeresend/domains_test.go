@@ -356,8 +356,12 @@ func TestDomains_Claim(t *testing.T) {
 		t.Errorf("claim verify = %v, want pending without bookkeeping fields", verified)
 	}
 	for i, want := range []string{"pending", "completed"} {
-		if _, got := do(t, s, http.MethodGet, "domains/"+domainID+"/claim", nil, ""); got["status"] != want {
+		_, got := do(t, s, http.MethodGet, "domains/"+domainID+"/claim", nil, "")
+		if got["status"] != want {
 			t.Errorf("GET claim %d: status %v, want %s", i+1, got["status"], want)
+		}
+		if got["id"] != claim["id"] || got["domain_id"] != domainID || got["claim_id"] != nil {
+			t.Errorf("GET claim %d: id %v, domain_id %v, want the claim's id %v and domain_id %s", i+1, got["id"], got["domain_id"], claim["id"], domainID)
 		}
 	}
 	if resp, _ := do(t, s, http.MethodPost, "domains/nope/claim/verify", nil, ""); resp.StatusCode != http.StatusNotFound {

@@ -30,7 +30,7 @@ Data sources read objects whether or not Terraform manages them. List resources 
 
 | Area | Resources | Data sources | List resources | Actions |
 |---|---|---|---|---|
-| Domains | `resend_domain`, `resend_domain_verification`, `resend_domain_forge` | `resend_domain`, `resend_domains` | `resend_domain` | `resend_domain_verify`, `resend_domain_claim` |
+| Domains | `resend_domain`, `resend_domain_verification`, `resend_domain_forge` | `resend_domain`, `resend_domains`, `resend_domain_claim` | `resend_domain` | `resend_domain_verify`, `resend_domain_claim` |
 | API Keys | `resend_api_key` (also an ephemeral resource) | `resend_api_key`, `resend_api_keys` | `resend_api_key` | |
 | Webhooks | `resend_webhook` | `resend_webhook`, `resend_webhooks` | `resend_webhook` | `resend_webhook_event_replay` |
 | Templates | `resend_template` | `resend_template`, `resend_templates` | `resend_template` | `resend_template_publish`, `resend_template_duplicate` |

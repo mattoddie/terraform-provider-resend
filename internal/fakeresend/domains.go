@@ -507,7 +507,7 @@ func registerDomainClaims(s *Server) {
 		now := time.Now().UTC()
 		claim := map[string]any{
 			"object":    "domain_claim",
-			"id":        NewID(),
+			"claim_id":  NewID(),
 			"name":      d["name"],
 			"status":    "pending",
 			"domain_id": domainID,
@@ -555,9 +555,13 @@ func registerDomainClaims(s *Server) {
 	})
 }
 
-// claimView is a stored claim without the fake's bookkeeping.
+// claimView is a stored claim without the fake's bookkeeping. The collection
+// keys claims by placeholder domain ID and sets "id" to it, so the claim's own
+// ID is stored as "claim_id".
 func claimView(claim map[string]any) map[string]any {
 	v := maps.Clone(claim)
+	v["id"] = v["claim_id"]
+	delete(v, "claim_id")
 	delete(v, "verify_requested")
 	return v
 }
