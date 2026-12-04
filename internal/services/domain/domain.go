@@ -104,6 +104,25 @@ func capabilityFlags(caps types.Object) (sending, receiving, ok bool) {
 	return s.IsNull() || s.ValueString() == capabilityEnabled, r.ValueString() == capabilityEnabled, true
 }
 
+// capabilitiesWithDefaults returns configured capabilities with each omitted
+// capability set to its default: sending enabled, receiving disabled. A null
+// or unknown value, or an unknown capability, is returned as it is.
+func capabilitiesWithDefaults(caps types.Object) types.Object {
+	if caps.IsNull() || caps.IsUnknown() {
+		return caps
+	}
+	defaults := map[string]string{"sending": capabilityEnabled, "receiving": capabilityDisabled}
+	attrs := make(map[string]attr.Value, len(defaults))
+	for k, def := range defaults {
+		v, _ := caps.Attributes()[k].(types.String)
+		if v.IsNull() {
+			v = types.StringValue(def)
+		}
+		attrs[k] = v
+	}
+	return types.ObjectValueMust(capabilitiesAttrTypes, attrs)
+}
+
 // capabilitiesRequest converts a known, non-null capabilities value to the
 // API's form; it returns nil otherwise.
 func capabilitiesRequest(caps types.Object) *resend.DomainCapabilities {
