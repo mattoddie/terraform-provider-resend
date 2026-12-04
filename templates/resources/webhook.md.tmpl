@@ -15,7 +15,7 @@ description: |-
 
 ## The signing secret
 
-The provider reads the signing secret from Resend on create, rotation and every refresh, so a secret rotated outside Terraform (in the dashboard or through the API) replaces the one in state at the next refresh. It is saved in `signing_secret`, which is sensitive but **stored in plain text in state** ([secrets and state guide](../guides/secrets-and-state)).
+The provider reads the signing secret from Resend on create, rotation and every refresh, so a secret rotated outside Terraform (in the dashboard or through the API) replaces the one in state at the next refresh. It is saved in `signing_secret`, which is sensitive but **stored in plain text in state** ([secrets and state guide](../guides/secrets-and-state)). A configuration that needs the secret without managing the webhook can read it with the [ephemeral `resend_webhook`](../ephemeral-resources/webhook), which stores nothing.
 
 To rotate, change `rotate_signing_secret_trigger` to any other value. The webhook is updated in place and the new secret replaces the old one in state. Setting the trigger on a new webhook rotates nothing. The old secret stops working at once. If the rotation fails, the apply fails, other changes stay saved, and the next apply rotates again. The [webhooks guide](../guides/webhooks) shows handing the secret to a secret store, rotating it there in the same apply, and replaying missed events.
 

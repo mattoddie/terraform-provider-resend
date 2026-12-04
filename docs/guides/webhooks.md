@@ -115,6 +115,8 @@ output "webhook_signing_secret" {
 terraform output -raw webhook_signing_secret
 ```
 
+A configuration that does not manage the webhook, or must not store the secret, can read it with the ephemeral `resend_webhook` resource instead, which keeps it out of that configuration's state and plan files ([Keeping a webhook signing secret out of state](secrets-and-state#keeping-a-webhook-signing-secret-out-of-state)).
+
 Resend signs each request in the `svix-id`, `svix-timestamp` and `svix-signature` headers; Resend's SDKs check them (for example `Webhooks.Verify` in the Go SDK). Reject requests that fail.
 
 ## Rotating the secret

@@ -31,4 +31,6 @@ func Actions() []func() action.Action {
 }
 
 // EphemeralResources returns the area's ephemeral resources.
-func EphemeralResources() []func() ephemeral.EphemeralResource { return nil }
+func EphemeralResources() []func() ephemeral.EphemeralResource {
+	return []func() ephemeral.EphemeralResource{NewWebhookEphemeralResource}
+}

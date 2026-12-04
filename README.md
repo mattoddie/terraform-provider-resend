@@ -18,7 +18,7 @@ Every type has a page in the [Registry documentation](https://registry.terraform
 |---|---|---|
 | Domains | `resend_domain`, `resend_domain_verification`, `resend_domain_forge` | verify, claim |
 | API keys | `resend_api_key` (also ephemeral) | |
-| Webhooks | `resend_webhook` | event replay |
+| Webhooks | `resend_webhook` (also ephemeral) | event replay |
 | Templates | `resend_template` | publish, duplicate |
 | Topics | `resend_topic` | |
 | Contacts | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | import |
