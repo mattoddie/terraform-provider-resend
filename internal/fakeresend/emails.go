@@ -177,7 +177,7 @@ func sendEmail(w http.ResponseWriter, r *http.Request, s *Server) {
 		validationError("Invalid JSON body.").Write(w)
 		return
 	}
-	email, apiErr := checkEmail(req, false)
+	email, apiErr := checkEmail(s, req, false)
 	if apiErr != nil {
 		apiErr.Write(w)
 		return
@@ -207,7 +207,7 @@ func sendBatch(w http.ResponseWriter, r *http.Request, s *Server) {
 	}
 	emails := make([]map[string]any, len(reqs))
 	for i, req := range reqs {
-		e, apiErr := checkEmail(req, true)
+		e, apiErr := checkEmail(s, req, true)
 		if apiErr != nil {
 			apiErr.Message = fmt.Sprintf("emails[%d]: %s", i, apiErr.Message)
 			apiErr.Write(w)
@@ -229,9 +229,17 @@ func sendBatch(w http.ResponseWriter, r *http.Request, s *Server) {
 }
 
 // checkEmail validates one email request and returns the email to store.
-func checkEmail(req map[string]any, batch bool) (map[string]any, *Error) {
-	if from, _ := req["from"].(string); strings.TrimSpace(from) == "" {
-		return nil, &Error{Status: http.StatusUnprocessableEntity, Name: "missing_required_field", Message: "Missing `from` field."}
+func checkEmail(s *Server, req map[string]any, batch bool) (map[string]any, *Error) {
+	from, _ := req["from"].(string)
+	if strings.TrimSpace(from) == "" {
+		// Resend takes the sender from the template when the request has
+		// none, and requires it in the request if the template has no
+		// default. The fake uses the template's current from, not that of
+		// its published version.
+		from = templateFrom(s, req["template"])
+		if from == "" {
+			return nil, &Error{Status: http.StatusUnprocessableEntity, Name: "missing_required_field", Message: "Missing `from` field."}
+		}
 	}
 	to, _ := req["to"].([]any)
 	if len(to) < 1 || len(to) > maxEmailRecipients {
@@ -255,12 +263,8 @@ func checkEmail(req map[string]any, batch bool) (map[string]any, *Error) {
 			return nil, validationError("The `template.id` field is required.")
 		}
 	}
-	if batch {
-		for _, k := range []string{"attachments", "scheduled_at"} {
-			if _, ok := req[k]; ok {
-				return nil, validationError(fmt.Sprintf("The `%s` field is not supported in batch emails.", k))
-			}
-		}
+	if _, ok := req["attachments"]; ok && batch {
+		return nil, validationError("The `attachments` field is not supported in batch emails.")
 	}
 	var atts []any
 	if raw, ok := req["attachments"].([]any); ok {
@@ -295,7 +299,7 @@ func checkEmail(req map[string]any, batch bool) (map[string]any, *Error) {
 	}
 	subject, _ := req["subject"].(string)
 	email := map[string]any{
-		"from": req["from"], "to": to, "subject": subject,
+		"from": from, "to": to, "subject": subject,
 		"cc": req["cc"], "bcc": req["bcc"], "reply_to": req["reply_to"],
 		"html": req["html"], "text": req["text"], "tags": req["tags"],
 		"last_event": lastEvent, "scheduled_at": scheduledAt, "message_id": nil,
@@ -305,4 +309,20 @@ func checkEmail(req map[string]any, batch bool) (map[string]any, *Error) {
 		email["attachments"] = atts
 	}
 	return email, nil
+}
+
+// templateFrom returns the default sender of the template a send request
+// names, or "" if it has none or the template does not exist.
+func templateFrom(s *Server, raw any) string {
+	t, _ := raw.(map[string]any)
+	idOrAlias, _ := t["id"].(string)
+	if idOrAlias == "" {
+		return ""
+	}
+	_, tmpl, ok := findTemplate(s, idOrAlias)
+	if !ok {
+		return ""
+	}
+	from, _ := tmpl["from"].(string)
+	return from
 }

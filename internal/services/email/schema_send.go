@@ -39,8 +39,8 @@ func sibling(name string) path.Expression { return path.MatchRelative().AtParent
 
 // sendEmailAttributes returns one email's attributes: resend_email_send's
 // schema, or a resend_email_batch_send item when batch is true. Batch items
-// lack attachments, scheduled_at and idempotency_key (Resend doesn't take them
-// per email), and their template variables are a JSON string because a
+// lack attachments and idempotency_key (Resend doesn't take them per email),
+// and their template variables are a JSON string because a
 // dynamic value cannot sit inside a list.
 func sendEmailAttributes(batch bool) map[string]schema.Attribute {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
@@ -75,9 +75,11 @@ func sendEmailAttributes(batch bool) map[string]schema.Attribute {
 	attrs := map[string]schema.Attribute{
 		"from": schema.StringAttribute{
 			MarkdownDescription: "The sender, as an address (`hello@example.com`) or with a name " +
-				"(`Acme <hello@example.com>`). Its domain must be verified in Resend.",
-			Required:   true,
-			Validators: nonEmpty,
+				"(`Acme <hello@example.com>`). Its domain must be verified in Resend. Required unless `template` " +
+				"is set, in which case it overrides the template's sender; without it, the template's `from` is " +
+				"used, and Resend rejects the email if the template has none.",
+			Optional:   true,
+			Validators: []validator.String{stringvalidator.LengthAtLeast(1), stringvalidator.AtLeastOneOf(sibling("template"))},
 		},
 		"to": schema.ListAttribute{
 			MarkdownDescription: fmt.Sprintf("The recipients' addresses, 1 to %d.", maxRecipients),
@@ -152,6 +154,13 @@ func sendEmailAttributes(batch bool) map[string]schema.Attribute {
 			Optional:   true,
 			Validators: nonEmpty,
 		},
+		"scheduled_at": schema.StringAttribute{
+			MarkdownDescription: "When to send, up to 30 days ahead: an RFC 3339 timestamp (`2026-12-25T09:00:00Z`) " +
+				"or natural language (`in 1 hour`), passed to Resend as is. Omit to send at once. Change or cancel " +
+				"with `resend_email_reschedule` or `resend_email_cancel` until sent.",
+			Optional:   true,
+			Validators: nonEmpty,
+		},
 	}
 	if batch {
 		return attrs
@@ -192,13 +201,6 @@ func sendEmailAttributes(batch bool) map[string]schema.Attribute {
 				Validators: nonEmpty,
 			},
 		}},
-	}
-	attrs["scheduled_at"] = schema.StringAttribute{
-		MarkdownDescription: "When to send, up to 30 days ahead: an RFC 3339 timestamp (`2026-12-25T09:00:00Z`) " +
-			"or natural language (`in 1 hour`), passed to Resend as is. Omit to send at once. Change or cancel " +
-			"with `resend_email_reschedule` or `resend_email_cancel` until sent.",
-		Optional:   true,
-		Validators: nonEmpty,
 	}
 	attrs["idempotency_key"] = schema.StringAttribute{
 		MarkdownDescription: idempotencyKeyDescription,

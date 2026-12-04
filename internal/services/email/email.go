@@ -24,17 +24,18 @@ import (
 
 // emailFields are shared by resend_email_send and batch items.
 type emailFields struct {
-	From    types.String            `tfsdk:"from"`
-	To      []types.String          `tfsdk:"to"`
-	Subject types.String            `tfsdk:"subject"`
-	Cc      []types.String          `tfsdk:"cc"`
-	Bcc     []types.String          `tfsdk:"bcc"`
-	ReplyTo []types.String          `tfsdk:"reply_to"`
-	HTML    types.String            `tfsdk:"html"`
-	Text    types.String            `tfsdk:"text"`
-	Headers map[string]types.String `tfsdk:"headers"`
-	Tags    []tagModel              `tfsdk:"tags"`
-	TopicID types.String            `tfsdk:"topic_id"`
+	From        types.String            `tfsdk:"from"`
+	To          []types.String          `tfsdk:"to"`
+	Subject     types.String            `tfsdk:"subject"`
+	Cc          []types.String          `tfsdk:"cc"`
+	Bcc         []types.String          `tfsdk:"bcc"`
+	ReplyTo     []types.String          `tfsdk:"reply_to"`
+	HTML        types.String            `tfsdk:"html"`
+	Text        types.String            `tfsdk:"text"`
+	Headers     map[string]types.String `tfsdk:"headers"`
+	Tags        []tagModel              `tfsdk:"tags"`
+	TopicID     types.String            `tfsdk:"topic_id"`
+	ScheduledAt types.String            `tfsdk:"scheduled_at"`
 }
 
 type tagModel struct {
@@ -65,10 +66,8 @@ type attachmentModel struct {
 
 // requestBody returns the POST /emails body, omitting unset fields.
 func (f emailFields) requestBody() map[string]any {
-	body := map[string]any{
-		"from": f.From.ValueString(),
-		"to":   stringValues(f.To),
-	}
+	body := map[string]any{"to": stringValues(f.To)}
+	setString(body, "from", f.From)
 	setString(body, "subject", f.Subject)
 	setList(body, "cc", f.Cc)
 	setList(body, "bcc", f.Bcc)
@@ -76,6 +75,7 @@ func (f emailFields) requestBody() map[string]any {
 	setString(body, "html", f.HTML)
 	setString(body, "text", f.Text)
 	setString(body, "topic_id", f.TopicID)
+	setString(body, "scheduled_at", f.ScheduledAt)
 	if len(f.Headers) > 0 {
 		h := make(map[string]any, len(f.Headers))
 		for k, v := range f.Headers {
@@ -122,7 +122,6 @@ func sendRequest(ctx context.Context, m sendModel) (map[string]any, diag.Diagnos
 		}
 		body["attachments"] = atts
 	}
-	setString(body, "scheduled_at", m.ScheduledAt)
 	return body, diags
 }
 
