@@ -14,6 +14,13 @@ const EventsCollection = "events"
 // EventSendsCollection records events sent with POST /events/send.
 const EventSendsCollection = "event_sends"
 
+// eventIdempotencyCollection maps each Idempotency-Key of POST /events/send,
+// scoped to the event and contact, to its first response.
+const eventIdempotencyCollection = "event_idempotency"
+
+// maxEventIdempotencyKey is the longest Idempotency-Key Resend takes.
+const maxEventIdempotencyKey = 256
+
 // eventSchemaTypes are the property types an event schema may use.
 var eventSchemaTypes = map[string]bool{"string": true, "number": true, "boolean": true, "date": true}
 
@@ -27,7 +34,13 @@ var eventSchemaTypes = map[string]bool{"string": true, "number": true, "boolean"
 //     is null when unset, updated_at until the first update;
 //   - PATCH changes only schema; null or {} clears it;
 //   - POST /events/send takes event, exactly one of contact_id and email,
-//     and an optional payload object, and returns {object, event}.
+//     and an optional payload object, and returns 202 {object, event}. It
+//     honours an Idempotency-Key (at most 256 characters) scoped to the
+//     event and the contact: a repeat returns the first response with
+//     Idempotent-Replayed: true and sends nothing, even with another
+//     payload. The fake handles requests one at a time, so it never returns
+//     the 409 for a key whose first request is still running; a longer key
+//     is assumed to be a 422 (the reference gives the limit, not the error).
 func registerEvents(s *Server) {
 	s.Handle(http.MethodPost, "/events", createEvent)
 	s.Handle(http.MethodPost, "/events/send", sendEvent)
@@ -189,8 +202,33 @@ func sendEvent(w http.ResponseWriter, r *http.Request, s *Server) {
 		}
 		payload = obj
 	}
+	resp := map[string]any{"object": "event", "event": b.Event}
+	key := r.Header.Get("Idempotency-Key")
+	if len(key) > maxEventIdempotencyKey {
+		validationError("The `Idempotency-Key` header must be at most 256 characters.").Write(w)
+		return
+	}
+	var scoped string
+	if key != "" {
+		// Keys are scoped to the event and the contact, by ID or by
+		// (case-insensitive) email, which count as different contacts.
+		who := "contact_id:" + b.ContactID
+		if b.ContactID == "" {
+			who = "email:" + strings.ToLower(b.Email)
+		}
+		scoped = key + "\x00" + b.Event + "\x00" + who
+		if prior, ok := s.Collection(eventIdempotencyCollection).Get(scoped); ok {
+			w.Header().Set("Idempotent-Replayed", "true")
+			WriteJSON(w, http.StatusAccepted, prior["response"])
+			return
+		}
+		w.Header().Set("Idempotent-Replayed", "false")
+	}
 	s.Collection(EventSendsCollection).Create(map[string]any{
 		"event": b.Event, "contact_id": b.ContactID, "email": strings.ToLower(b.Email), "payload": payload,
 	})
-	WriteJSON(w, http.StatusOK, map[string]any{"object": "event", "event": b.Event})
+	if scoped != "" {
+		s.Collection(eventIdempotencyCollection).Put(scoped, map[string]any{"response": resp})
+	}
+	WriteJSON(w, http.StatusAccepted, resp)
 }

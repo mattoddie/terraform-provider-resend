@@ -2,6 +2,9 @@ package event
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/actionvalidator"
@@ -35,6 +38,8 @@ type sendActionModel struct {
 	ContactID types.String  `tfsdk:"contact_id"`
 	Email     types.String  `tfsdk:"email"`
 	Payload   types.Dynamic `tfsdk:"payload"`
+
+	IdempotencyKey types.String `tfsdk:"idempotency_key"`
 }
 
 func (a *sendAction) Metadata(_ context.Context, req action.MetadataRequest, resp *action.MetadataResponse) {
@@ -45,8 +50,9 @@ func (a *sendAction) Schema(_ context.Context, _ action.SchemaRequest, resp *act
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Sends an event for one contact, starting or resuming the `resend_automation`s that " +
-			"use it, which may send the contact real email. Each invocation sends once, so invoke it deliberately " +
-			"(`terraform apply -invoke`); it is mostly for testing automations.",
+			"use it, which may send the contact real email. Invoke it deliberately (`terraform apply -invoke`); it " +
+			"is mostly for testing automations. The same event, contact and payload invoked again within 24 hours " +
+			"starts no new runs (see `idempotency_key`).",
 		Attributes: map[string]schema.Attribute{
 			"event": schema.StringAttribute{
 				MarkdownDescription: "The name of the event to send, for example `user.created` (see `resend_event`).",
@@ -68,6 +74,18 @@ func (a *sendAction) Schema(_ context.Context, _ action.SchemaRequest, resp *act
 					"types kept. Automations read it as `event.<property>`.",
 				Optional:   true,
 				Validators: []validator.Dynamic{objectPayload{}},
+			},
+			"idempotency_key": schema.StringAttribute{
+				MarkdownDescription: "The `Idempotency-Key`, 1 to 256 characters. Defaults to the hex `sha256` of the " +
+					"canonical JSON request, so the same event, contact and payload sent again within Resend's " +
+					"24-hour window starts no new automation runs, and the provider can safely retry after network " +
+					"or server errors. Set your own key, such as one that identifies the event in your system " +
+					"(`order/123`), to send an identical event again within the window, or to start runs once even " +
+					"if the payload changes. Resend scopes keys to the event and the contact (`contact_id` and " +
+					"`email` count as different contacts); a repeat returns the first response and starts no runs, " +
+					"even with a different payload.",
+				Optional:   true,
+				Validators: []validator.String{stringvalidator.LengthBetween(1, 256)},
 			},
 		},
 	}
@@ -104,7 +122,12 @@ func (a *sendAction) Invoke(ctx context.Context, req action.InvokeRequest, resp 
 		Email:     config.Email.ValueString(),
 		Payload:   payload,
 	}
-	if _, err := a.client.SDK.Events.SendWithContext(ctx, body); err != nil {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		resp.Diagnostics.AddError("Sending event", "Encoding the request: "+err.Error())
+		return
+	}
+	if err := a.client.X.SendEvent(ctx, raw, idempotencyKey(config.IdempotencyKey, raw)); err != nil {
 		tfx.AddError(&resp.Diagnostics, "Sending event", err)
 		return
 	}
@@ -113,4 +136,15 @@ func (a *sendAction) Invoke(ctx context.Context, req action.InvokeRequest, resp 
 		who = "contact " + body.ContactId
 	}
 	resp.SendProgress(action.InvokeProgressEvent{Message: fmt.Sprintf("Sent event %s for %s", body.Event, who)})
+}
+
+// idempotencyKey returns the explicit key, or by default the hex SHA-256 of
+// the JSON request body (json.Marshal sorts payload keys, so equal requests
+// give equal keys).
+func idempotencyKey(explicit types.String, body []byte) string {
+	if k := explicit.ValueString(); k != "" {
+		return k
+	}
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
 }

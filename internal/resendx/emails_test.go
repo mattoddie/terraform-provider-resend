@@ -47,6 +47,22 @@ func TestSendEmail_SendsBodyAsItIsWithKey(t *testing.T) {
 	}
 }
 
+func TestSendEvent_SendsBodyAsItIsWithKey(t *testing.T) {
+	var req *http.Request
+	var sent string
+	c := recordingClient(t, `{"object":"event","event":"user.created"}`, &req, &sent)
+	body := json.RawMessage(`{"event":"user.created","email":"a@b.c","payload":{"n":12345678901234567890}}`)
+	if err := c.SendEvent(context.Background(), body, "order/123"); err != nil {
+		t.Fatal(err)
+	}
+	if req.Method != "POST" || req.URL.Path != "/events/send" || req.Header.Get("Idempotency-Key") != "order/123" {
+		t.Errorf("request = %s %s key %q", req.Method, req.URL.Path, req.Header.Get("Idempotency-Key"))
+	}
+	if sent != string(body)+"\n" {
+		t.Errorf("body = %q, want %s as it is", sent, body)
+	}
+}
+
 func TestSendEmailBatch_ReturnsIDsInOrder(t *testing.T) {
 	var req *http.Request
 	var sent string

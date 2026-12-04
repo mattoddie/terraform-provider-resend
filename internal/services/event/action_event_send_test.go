@@ -1,9 +1,13 @@
 package event_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -103,6 +107,114 @@ func TestAccEventSendAction_contactID(t *testing.T) {
 			},
 		},
 	)
+}
+
+// sendRequests returns the POST /events/send requests the fake recorded.
+func sendRequests() []fakeresend.RecordedRequest {
+	var out []fakeresend.RecordedRequest
+	for _, r := range acctest.Fake().Requests() {
+		if r.Method == "POST" && r.Path == "/events/send" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// TestAccEventSendAction_idempotencyKey checks the default key, the SHA-256
+// of the body, and an explicit one.
+func TestAccEventSendAction_idempotencyKey(t *testing.T) {
+	acctest.SkipIfReal(t, "inspects the requests the fake recorded")
+	name := acctest.RandomName(t)
+	actionCase(t,
+		resource.TestStep{Config: eventConfig(name, "")},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config:    sendConfig(name, `    email   = "default-key@example.com"`+"\n"+`    payload = { plan = "pro" }`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 1 {
+						return fmt.Errorf("got %d POST /events/send, want 1", len(reqs))
+					}
+					sum := sha256.Sum256(bytes.TrimSpace(reqs[0].Body))
+					if got, want := reqs[0].Header.Get("Idempotency-Key"), hex.EncodeToString(sum[:]); got != want {
+						return fmt.Errorf("Idempotency-Key = %q, want the body's sha256 %q", got, want)
+					}
+					return nil
+				}),
+			},
+		},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config: strings.Replace(sendConfig(name, `    email           = "explicit-key@example.com"
+    idempotency_key = "order/123"`), `"send"`, `"send_explicit"`, 1),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 1 {
+						return fmt.Errorf("got %d POST /events/send, want 1", len(reqs))
+					}
+					if got := reqs[0].Header.Get("Idempotency-Key"); got != "order/123" {
+						return fmt.Errorf("Idempotency-Key = %q, want the explicit key", got)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+// TestAccEventSendAction_idempotent invokes the same send twice: both carry
+// the same default key and the fake, like Resend, sends the event once.
+func TestAccEventSendAction_idempotent(t *testing.T) {
+	acctest.SkipIfReal(t, "inspects the requests the fake recorded")
+	name := acctest.RandomName(t)
+	twice := eventConfig(name, "") + trigger("first", "action.resend_event_send.test") +
+		trigger("second", "action.resend_event_send.test") + `
+action "resend_event_send" "test" {
+  config {
+    event = resend_event.test.name
+    email = "once@example.com"
+  }
+}
+`
+	actionCase(t,
+		resource.TestStep{Config: eventConfig(name, "")},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config:    twice,
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 2 {
+						return fmt.Errorf("got %d POST /events/send, want 2", len(reqs))
+					}
+					if a, b := reqs[0].Header.Get("Idempotency-Key"), reqs[1].Header.Get("Idempotency-Key"); a == "" || a != b {
+						return fmt.Errorf("keys %q and %q, want the same non-empty key", a, b)
+					}
+					n := 0
+					for _, s := range acctest.Fake().Collection(fakeresend.EventSendsCollection).List() {
+						if s["event"] == name && s["email"] == "once@example.com" {
+							n++
+						}
+					}
+					if n != 1 {
+						return fmt.Errorf("event sent %d times, want 1", n)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+func TestAccEventSendAction_idempotencyKeyLength(t *testing.T) {
+	name := acctest.RandomName(t)
+	actionCase(t, resource.TestStep{
+		Config: sendConfig(name, `    email           = "someone@example.com"
+    idempotency_key = "`+strings.Repeat("k", 257)+`"`),
+		ExpectError: regexp.MustCompile(`(?s)idempotency_key.*between 1 and 256`),
+	})
 }
 
 func TestAccEventSendAction_exactlyOneOf(t *testing.T) {
