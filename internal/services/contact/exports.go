@@ -22,7 +22,9 @@ func DataSources() []func() datasource.DataSource {
 
 // ListResources returns the area's list resources.
 func ListResources() []func() list.ListResource {
-	return []func() list.ListResource{NewContactListResource}
+	return []func() list.ListResource{
+		NewContactListResource, NewContactSegmentListResource, NewContactTopicSubscriptionListResource,
+	}
 }
 
 // Actions returns the area's actions.

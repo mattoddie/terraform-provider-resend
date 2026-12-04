@@ -19,10 +19,15 @@ Importing is the only way Terraform takes over an existing object. Where Resend 
 | `resend_domain`, `resend_api_key`, `resend_webhook`, `resend_template`, `resend_topic`, `resend_contact_property`, `resend_segment`, `resend_broadcast`, `resend_event`, `resend_automation`, `resend_inbox` | none |
 | `resend_contact` | `segment_id`, to list one segment's contacts |
 | `resend_suppression` | `origin`: `manual`, `bounce` or `complaint` |
+| `resend_contact_segment`, `resend_contact_topic_subscription` | `contact_id` (required): the contact's ID or email address |
+| `resend_inbox_label` | `inbox_id` (required): the inbox's ID or address |
+| `resend_inbox_agent` | `inbox_id`, to list one inbox's agent settings instead of every inbox's |
 
 Every `list` block also takes Terraform's `limit` (stop after that many objects) and `include_resource` (return each object in full, which for some types costs one extra request per object, as each list resource's page says).
 
-Other resources have no list resource; see [Objects that cannot be listed](#objects-that-cannot-be-listed).
+Memberships, subscriptions and labels are listed per contact or per inbox. Give their `list` blocks a `for_each` over another list block's results, as the scenario does, to list them for every contact or inbox found.
+
+`resend_domain_verification` and `resend_domain_forge` have no list resource; see [Objects that cannot be listed](#objects-that-cannot-be-listed).
 
 ## 1. Write the query file
 
@@ -127,29 +132,8 @@ A change as well as an import means the configuration differs from Resend; edit 
 
 ## Objects that cannot be listed
 
-Their API listings are per contact or per inbox. Write `import` blocks by hand, with IDs from the dashboard or data sources such as `resend_contacts` and `resend_inboxes`:
-
-| Resource | Import ID |
-|---|---|
-| `resend_contact_segment` | `<contact_id>/<segment_id>`; the contact can also be given by email |
-| `resend_contact_topic_subscription` | `<contact_id>/<topic_id>`; the contact can also be given by email |
-| `resend_inbox_label` | `<inbox_id>/<label_id>`; the inbox can also be given by email address |
-| `resend_inbox_agent` | the inbox ID |
-
-```terraform
-import {
-  to = resend_contact_segment.qa_customers
-  id = "qa@example.com/78261eea-8f8b-4381-83c6-79fa7120f1cf"
-}
-
-resource "resend_contact_segment" "qa_customers" {
-  contact_id = resend_contact.qa.id
-  segment_id = resend_segment.customers.id
-}
-```
-
 `resend_domain_verification` and `resend_domain_forge` stand for requests, not objects, and cannot be imported. Adding a `resend_domain_verification` for a verified domain asks Resend to verify it again and waits; adding a `resend_domain_forge` sends the request to enable Forge.
 
 ## Large accounts
 
-Listing is paged at 100 objects per request, plus one request per object for types that need it with `include_resource = true`. The provider keeps to 10 requests a second by default; see [Rate limits and retries](rate-limits-and-retries).
+Listing is paged at 100 objects per request, plus one request per object for types that need it with `include_resource = true`. A `for_each` list block makes at least one request per instance, so memberships and subscriptions cost one request per contact each: keep the contact list's `limit`. The provider keeps to 10 requests a second by default; see [Rate limits and retries](rate-limits-and-retries).
