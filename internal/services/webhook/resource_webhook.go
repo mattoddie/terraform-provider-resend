@@ -42,14 +42,17 @@ type webhookModel struct {
 	SigningSecret types.String `tfsdk:"signing_secret"`
 }
 
-// setFromAPI copies the API's webhook into m; the secret and its trigger are
-// not returned.
+// setFromAPI copies the API's webhook into m. The rotation trigger is not
+// returned; the secret is kept from m when the response has none.
 func (m *webhookModel) setFromAPI(h hook, diags *diag.Diagnostics) {
 	m.ID = types.StringValue(h.ID)
 	m.Endpoint = types.StringValue(h.Endpoint)
 	m.Events = eventsSet(h.Events)
 	m.Enabled = h.enabled(diags)
 	m.CreatedAt = types.StringValue(h.CreatedAt)
+	if h.SigningSecret != "" {
+		m.SigningSecret = types.StringValue(h.SigningSecret)
+	}
 }
 
 func (r *webhookResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -60,8 +63,8 @@ func (r *webhookResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		Version: 0,
 		MarkdownDescription: "Manages a webhook: an HTTPS endpoint Resend calls for the events you subscribe it " +
-			"to. The `signing_secret` is returned only on create or rotation, so it is kept in state (sensitive) " +
-			"and is null after import; see the secrets and state guide.",
+			"to. The `signing_secret` is read from Resend (including after an import, or a rotation outside " +
+			"Terraform) and kept in state as a sensitive value; see the secrets and state guide.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the webhook, assigned by Resend.",
@@ -101,9 +104,10 @@ func (r *webhookResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{tfx.UseNonNullStateForUnknownString()},
 			},
 			"signing_secret": schema.StringAttribute{
-				MarkdownDescription: "The `whsec_` secret Resend signs events with, to verify requests. Returned only on " +
-					"create or rotation (see `rotate_signing_secret_trigger`), so it is kept from state and null after " +
-					"import. Stored in state in plain text: protect your state.",
+				MarkdownDescription: "The `whsec_` secret Resend signs events with, to verify requests. Read from Resend " +
+					"on every refresh, so it is set after an import and a secret rotated outside Terraform shows as " +
+					"a change; to rotate it from Terraform, see `rotate_signing_secret_trigger`. Stored in state in " +
+					"plain text: protect your state.",
 				Computed:      true,
 				Sensitive:     true,
 				PlanModifiers: []planmodifier.String{keepSecretUnlessRotated{}},
@@ -112,9 +116,9 @@ func (r *webhookResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	}
 }
 
-// keepSecretUnlessRotated keeps signing_secret from state (null after
-// import) unless rotate_signing_secret_trigger changes; on create it stays
-// unknown.
+// keepSecretUnlessRotated plans signing_secret as its state value unless
+// rotate_signing_secret_trigger changes; on create it stays unknown. Read
+// refreshes the state value from the API first.
 type keepSecretUnlessRotated struct{}
 
 func (keepSecretUnlessRotated) Description(context.Context) string {
@@ -170,7 +174,7 @@ func (r *webhookResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	// The secret cannot be read again, so state is always saved.
+	// The webhook exists from here on, so state is always saved.
 	state := plan
 	state.ID = types.StringValue(created.Id)
 	state.SigningSecret = types.StringValue(created.SigningSecret)
@@ -211,8 +215,8 @@ func (r *webhookResource) Read(ctx context.Context, req resource.ReadRequest, re
 		tfx.AddError(&resp.Diagnostics, "Reading webhook", err)
 		return
 	}
-	// rotate_signing_secret_trigger and signing_secret are not returned and
-	// keep their state.
+	// rotate_signing_secret_trigger is not returned and keeps its state;
+	// signing_secret does too if a response leaves it out.
 	state.setFromAPI(hookFromWebhook(h), &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	tfx.SetIdentityID(ctx, resp.Identity, h.Id, &resp.Diagnostics)
@@ -244,7 +248,8 @@ func (r *webhookResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 	}
 
-	// Without rotation, keep the state secret (null if imported).
+	// Without rotation, keep the state secret; the read-back below refreshes
+	// it.
 	newState := plan
 	newState.SigningSecret = state.SigningSecret
 	if !plan.RotateTrigger.Equal(state.RotateTrigger) {

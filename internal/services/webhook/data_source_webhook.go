@@ -43,8 +43,9 @@ func (d *webhookDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *webhookDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Looks up a webhook by `id` or `endpoint` (exactly one). Resend never returns the " +
-			"signing secret on read, so there is none here.",
+		MarkdownDescription: "Looks up a webhook by `id` or `endpoint` (exactly one). It leaves out the signing " +
+			"secret, so the secret is not stored in this data source's state; the `resend_webhook` " +
+			"resource has it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The webhook's ID.",

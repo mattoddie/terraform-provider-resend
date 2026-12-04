@@ -2,10 +2,12 @@ package event
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -50,8 +52,9 @@ func (r *eventResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				PlanModifiers:       []planmodifier.String{tfx.UseNonNullStateForUnknownString()},
 			},
 			"name": schema.StringAttribute{
-				MarkdownDescription: "The event name, for example `user.created`; unique in the account. The `resend:` " +
-					"prefix is reserved. **Changing it forces a new event.**",
+				MarkdownDescription: "The event name, for example `user.created`; unique in the account, so creating " +
+					"one whose name is taken fails: import it instead. The `resend:` prefix is reserved. **Changing it " +
+					"forces a new event.**",
 				Required: true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
@@ -101,6 +104,13 @@ func (r *eventResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 	created, err := r.client.SDK.Events.CreateWithContext(ctx, body)
 	if err != nil {
+		// Never adopt an existing event: Terraform would delete it on destroy.
+		if resendx.IsConflict(err) {
+			resp.Diagnostics.AddAttributeError(path.Root("name"), "Event already exists",
+				fmt.Sprintf("An event named %q already exists. To manage it with Terraform, import it: "+
+					"terraform import resend_event.<name> %s", body.Name, body.Name))
+			return
+		}
 		tfx.AddError(&resp.Diagnostics, "Creating event", err)
 		return
 	}

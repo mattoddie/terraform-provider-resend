@@ -118,7 +118,9 @@ func (r *inboxResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"receiving_address": schema.StringAttribute{
 				MarkdownDescription: "The address to forward mail to when `forwarding` is enabled; null otherwise.",
 				Computed:            true,
-				PlanModifiers:       []planmodifier.String{tfx.UseNonNullStateForUnknownString()},
+				// Kept even when null: it changes only with forwarding or the
+				// address, which both force a new inbox.
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"domain_id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the domain the inbox's address is on.",

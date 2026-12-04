@@ -2,12 +2,12 @@
 page_title: "resend_log Data Source - resend"
 subcategory: "Account"
 description: |-
-  Reads one entry of the account's API request log, including the request and response bodies. Use resend_logs to find entries.
+  Reads one entry of the account's API request log, including the request and response bodies, which are stored in state in plain text and can hold secrets. Use resend_logs to find entries.
 ---
 
 # resend_log (Data Source)
 
-Reads one entry of the account's API request log, including the request and response bodies. Use `resend_logs` to find entries.
+Reads one entry of the account's API request log, including the request and response bodies, which are stored in state in plain text and can hold secrets. Use `resend_logs` to find entries.
 
 ## Example Usage
 
@@ -34,7 +34,7 @@ data "resend_log" "latest" {
 - `created_at` (String) When the request was made, as the API returns it.
 - `endpoint` (String) The API path that was called, for example `/emails`.
 - `method` (String) The HTTP method of the request, for example `POST`.
-- `request_body` (String, Sensitive) The request's JSON body; null if it had none. Sensitive: request bodies can hold email content and personal data.
-- `response_body` (String, Sensitive) The response's JSON body; null if it had none. Sensitive: responses can hold secrets such as a new API key's token or a webhook's signing secret.
+- `request_body` (String, Sensitive) The request's JSON body; null if it had none. Request bodies can hold email content and personal data. Sensitive, which hides it in plan output, but stored in state in plain text: protect your state.
+- `response_body` (String, Sensitive) The response's JSON body; null if it had none. Responses can hold secrets such as a new API key's token or a webhook's signing secret. Sensitive, which hides it in plan output, but stored in state in plain text: protect your state.
 - `response_status` (Number) The HTTP status of the response.
 - `user_agent` (String) The `User-Agent` of the client that made the request; null if it sent none.

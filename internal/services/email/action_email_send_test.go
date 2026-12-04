@@ -160,6 +160,43 @@ func TestAccEmailSendAction_template(t *testing.T) {
 	})
 }
 
+// TestAccEmailSendAction_templateFrom sends a template without from, so the
+// template's sender is used; a template without one is rejected by Resend.
+func TestAccEmailSendAction_templateFrom(t *testing.T) {
+	acctest.SkipIfReal(t, "sends real email and inspects the requests the fake recorded")
+	acctest.Fake().Seed(fakeresend.TemplatesCollection, map[string]any{"id": "tmpl-with-from", "from": "Acme <t@example.com>"})
+	acctest.Fake().Seed(fakeresend.TemplatesCollection, map[string]any{"id": "tmpl-without-from", "from": nil})
+	t.Run("with from", func(t *testing.T) {
+		actionCase(t, resource.TestStep{
+			PreConfig: resetRequests,
+			Config: trigger("send", "action.resend_email_send.test") + action("resend_email_send", "test", `
+    to       = ["someone@example.com"]
+    template = { id = "tmpl-with-from" }`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := posts("POST", "/emails")
+					if len(reqs) != 1 {
+						return fmt.Errorf("got %d POST /emails, want 1", len(reqs))
+					}
+					const want = `{"template":{"id":"tmpl-with-from"},"to":["someone@example.com"]}`
+					if got := strings.TrimSpace(string(reqs[0].Body)); got != want {
+						return fmt.Errorf("body = %s\nwant   %s", got, want)
+					}
+					return nil
+				}),
+			},
+		})
+	})
+	t.Run("without from", func(t *testing.T) {
+		actionCase(t, resource.TestStep{
+			Config: trigger("send", "action.resend_email_send.test") + action("resend_email_send", "test", `
+    to       = ["someone@example.com"]
+    template = { id = "tmpl-without-from" }`),
+			ExpectError: regexp.MustCompile("Missing `from`\\s+field"),
+		})
+	})
+}
+
 func TestAccEmailSendAction_templateConflictsWithHTML(t *testing.T) {
 	actionCase(t,
 		resource.TestStep{
@@ -340,7 +377,7 @@ variable "none" {
     from    = var.none
     to      = ["someone@example.com"]
     subject = "Hi"
-    text    = "Hi"`, `(?s)Missing Configuration for Required Attribute.*from`},
+    text    = "Hi"`, `(?s)Invalid Attribute Combination.*from`},
 		"no subject or template": {`
     from    = "hello@example.com"
     to      = ["someone@example.com"]

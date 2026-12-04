@@ -2,12 +2,12 @@
 page_title: "resend_webhook Data Source - resend"
 subcategory: "Webhooks"
 description: |-
-  Looks up a webhook by id or endpoint (exactly one). Resend never returns the signing secret on read, so there is none here.
+  Looks up a webhook by id or endpoint (exactly one). It leaves out the signing secret, so the secret is not stored in this data source's state; the resend_webhook resource has it.
 ---
 
 # resend_webhook (Data Source)
 
-Looks up a webhook by `id` or `endpoint` (exactly one). Resend never returns the signing secret on read, so there is none here.
+Looks up a webhook by `id` or `endpoint` (exactly one). It leaves out the signing secret, so the secret is not stored in this data source's state; the `resend_webhook` resource has it.
 
 ## Example Usage
 

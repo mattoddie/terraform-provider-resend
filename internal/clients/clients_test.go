@@ -1,7 +1,10 @@
 package clients
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 )
@@ -70,5 +73,42 @@ func TestParseBaseURL(t *testing.T) {
 		if err.Error() != want {
 			t.Errorf("ParseBaseURL(%q) error = %q, want %q", in, err, want)
 		}
+	}
+}
+
+// TestBaseTransport checks the base transport bounds a stalled server while
+// keeping http.DefaultTransport's proxy and dial settings.
+func TestBaseTransport(t *testing.T) {
+	bt := baseTransport()
+	if bt.ResponseHeaderTimeout != ResponseHeaderTimeout || bt.TLSHandshakeTimeout <= 0 {
+		t.Errorf("ResponseHeaderTimeout = %v, TLSHandshakeTimeout = %v", bt.ResponseHeaderTimeout, bt.TLSHandshakeTimeout)
+	}
+	if bt.Proxy == nil || bt.DialContext == nil {
+		t.Error("baseTransport lost DefaultTransport's proxy or dialer")
+	}
+	if http.DefaultTransport.(*http.Transport).ResponseHeaderTimeout != 0 {
+		t.Error("baseTransport changed http.DefaultTransport")
+	}
+}
+
+// TestResponseHeaderTimeout checks a server that accepts a request and never
+// answers fails the attempt instead of hanging.
+func TestResponseHeaderTimeout(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+
+	bt := baseTransport()
+	bt.ResponseHeaderTimeout = 50 * time.Millisecond
+	c := &http.Client{Transport: bt}
+	start := time.Now()
+	resp, err := c.Get(srv.URL)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("request to a silent server succeeded")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("request took %v, want it bounded by the timeout", d)
 	}
 }

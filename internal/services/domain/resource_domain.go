@@ -225,12 +225,15 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"tracking_subdomain": schema.StringAttribute{
 				MarkdownDescription: "The subdomain of `name` that serves open and click tracking links, for " +
-					"example `links`. Setting it adds the `tracking` record to `records`; removing it clears " +
-					"it. Resend stores it in lower case; a change of case alone is not a change. Updated in " +
-					"place.",
-				Optional:   true,
-				CustomType: tfx.LowercaseEqualType{},
-				Validators: trackingSubdomainValidators(),
+					"example `links`. Setting it adds the `tracking` record to `records`. Resend stores it in " +
+					"lower case; a change of case alone is not a change. Updated in place. Resend does not let " +
+					"it be removed once set: leaving it out of the configuration keeps the current value " +
+					"(including after import). To drop it, destroy the domain and create it again.",
+				Optional:      true,
+				Computed:      true,
+				CustomType:    tfx.LowercaseEqualType{},
+				Validators:    trackingSubdomainValidators(),
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"capabilities": schema.SingleNestedAttribute{
 				MarkdownDescription: "What the domain is set up for; at least one capability must be " +
@@ -355,6 +358,12 @@ func (r *domainResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 		if resp.Diagnostics.HasError() {
 			return
 		}
+	}
+
+	if plan.TrackingSubdomain.IsUnknown() && config.TrackingSubdomain.IsNull() {
+		// Being created without one: there is none. (On update,
+		// UseStateForUnknown has already kept the current value.)
+		plan.TrackingSubdomain = tfx.NewLowercaseEqualNull()
 	}
 
 	if state != nil && plan.Capabilities.Equal(state.Capabilities) && plan.TrackingSubdomain.Equal(state.TrackingSubdomain) {
@@ -495,8 +504,9 @@ func (r *domainResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if !plan.TLS.Equal(state.TLS) && !plan.TLS.IsNull() {
 		params.Tls, changed = plan.TLS.ValueStringPointer(), true
 	}
-	if !plan.TrackingSubdomain.Equal(state.TrackingSubdomain) {
-		// An empty string clears the tracking subdomain.
+	// A null plan keeps the current value (Resend does not allow removing
+	// it), so only a new value is sent, never an empty one.
+	if !plan.TrackingSubdomain.IsNull() && !plan.TrackingSubdomain.Equal(state.TrackingSubdomain) {
 		ts := strings.ToLower(plan.TrackingSubdomain.ValueString())
 		params.TrackingSubdomain, changed = &ts, true
 	}

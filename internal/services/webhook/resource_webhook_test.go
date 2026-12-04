@@ -21,9 +21,9 @@ import (
 
 const hookAddr = "resend_webhook.test"
 
-// importIgnore lists the attributes an import leaves null: the API returns the
-// signing secret only on create and rotate, and the trigger is configuration.
-var importIgnore = []string{"signing_secret", "rotate_signing_secret_trigger"}
+// importIgnore lists the attributes an import leaves null: the trigger is
+// configuration only.
+var importIgnore = []string{"rotate_signing_secret_trigger"}
 
 var secretPattern = regexp.MustCompile(`^whsec_\S+`)
 
@@ -394,14 +394,6 @@ func TestAccWebhook_updateRotateFails(t *testing.T) {
 
 func TestAccWebhook_import(t *testing.T) {
 	endpoint := endpointFor(t, "/hooks")
-	secretNull := func(states []*terraform.InstanceState) error {
-		for _, s := range states {
-			if v, ok := s.Attributes["signing_secret"]; ok && v != "" {
-				return errors.New("signing_secret is set after import, want null")
-			}
-		}
-		return nil
-	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
@@ -417,7 +409,6 @@ func TestAccWebhook_import(t *testing.T) {
 				ImportStateKind:         resource.ImportCommandWithID,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: importIgnore,
-				ImportStateCheck:        secretNull,
 			},
 			{
 				ResourceName:    hookAddr,
@@ -428,9 +419,9 @@ func TestAccWebhook_import(t *testing.T) {
 	})
 }
 
-// TestAccWebhook_importThenRotate checks that an imported webhook, whose
-// signing_secret is null, gets one when the trigger is set, and that setting
-// the trigger on an imported webhook rotates it.
+// TestAccWebhook_importThenRotate checks that an import reads the webhook's
+// signing_secret, and that setting the trigger on an imported webhook
+// rotates it.
 func TestAccWebhook_importThenRotate(t *testing.T) {
 	acctest.SkipIfReal(t, "creates the webhook to import directly in the fake")
 	endpoint := endpointFor(t, "/hooks")
@@ -454,11 +445,12 @@ func TestAccWebhook_importThenRotate(t *testing.T) {
 				ImportStatePersist: true,
 			},
 			{
-				// No change to configure: nothing to do, secret stays null.
+				// No change to configure: nothing to do, the secret is the one
+				// Resend holds.
 				Config:           webhookConfig(endpoint, `["email.sent"]`, ""),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
 				ConfigStateChecks: []statecheck.StateCheck{
-					statecheck.ExpectKnownValue(hookAddr, tfjsonpath.New("signing_secret"), knownvalue.Null()),
+					statecheck.ExpectKnownValue(hookAddr, tfjsonpath.New("signing_secret"), knownvalue.StringExact("whsec_old")),
 				},
 			},
 			{
@@ -469,6 +461,41 @@ func TestAccWebhook_importThenRotate(t *testing.T) {
 				},
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(hookAddr, tfjsonpath.New("signing_secret"), knownvalue.StringRegexp(secretPattern)),
+				},
+				Check: resource.TestCheckResourceAttrWith(hookAddr, "signing_secret", func(v string) error {
+					if v == "whsec_old" {
+						return errors.New("signing_secret was not rotated")
+					}
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+// TestAccWebhook_secretRotatedOutside checks that a secret rotated outside
+// Terraform is read back on refresh, so state never keeps a stale secret.
+func TestAccWebhook_secretRotatedOutside(t *testing.T) {
+	acctest.SkipIfReal(t, "rotates the secret directly in the fake")
+	endpoint := endpointFor(t, "/hooks")
+	cfg := webhookConfig(endpoint, `["email.sent"]`, "")
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg},
+			{
+				PreConfig: func() {
+					c := acctest.Fake().Collection(fakeresend.WebhooksCollection)
+					id := fakeWebhookID(t, endpoint)
+					h, _ := c.Get(id)
+					h["signing_secret"] = "whsec_rotated_elsewhere"
+					c.Put(id, h)
+				},
+				Config:           cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(hookAddr, tfjsonpath.New("signing_secret"), knownvalue.StringExact("whsec_rotated_elsewhere")),
 				},
 			},
 		},

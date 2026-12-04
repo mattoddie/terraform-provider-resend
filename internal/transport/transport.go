@@ -5,10 +5,14 @@ package transport
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -132,8 +136,9 @@ func (t *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 		)
 		switch {
 		case err != nil:
-			// Retry only replayable requests, and not once the caller gave up.
-			retry = replayable && ctx.Err() == nil
+			// Retry only replayable requests, not once the caller gave up,
+			// and not errors that repeating cannot fix.
+			retry = replayable && ctx.Err() == nil && !isPermanent(err)
 			reason = "network error"
 		case resp.StatusCode == http.StatusTooManyRequests:
 			// A 429 was not processed, so any method may repeat, unless a
@@ -204,6 +209,24 @@ func parseSeconds(v string) (float64, bool) {
 		return 0, false
 	}
 	return s, true
+}
+
+// isPermanent reports whether a network error gives the same result every
+// time, such as a host name that does not exist (a typo in base_url) or a
+// certificate that fails verification, so retrying would only delay it.
+func isPermanent(err error) bool {
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return true
+	}
+	var (
+		verifyErr    *tls.CertificateVerificationError
+		authorityErr x509.UnknownAuthorityError
+		hostnameErr  x509.HostnameError
+		invalidErr   x509.CertificateInvalidError
+	)
+	return errors.As(err, &verifyErr) || errors.As(err, &authorityErr) ||
+		errors.As(err, &hostnameErr) || errors.As(err, &invalidErr)
 }
 
 // isTransient reports whether a server error is worth retrying. Other 5xx

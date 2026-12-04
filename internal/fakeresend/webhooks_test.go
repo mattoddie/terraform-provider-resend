@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestWebhooks_SecretOnlyOnCreateAndRotate(t *testing.T) {
+func TestWebhooks_SecretOnGetNotList(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 
@@ -21,8 +21,8 @@ func TestWebhooks_SecretOnlyOnCreateAndRotate(t *testing.T) {
 	}
 
 	_, got := do(t, s, http.MethodGet, "webhooks/"+id, nil, "")
-	if _, ok := got["signing_secret"]; ok {
-		t.Errorf("GET returns a signing_secret: %v", got)
+	if got["signing_secret"] != secret {
+		t.Errorf("GET signing_secret = %v, want the created %s", got["signing_secret"], secret)
 	}
 	if got["status"] != "enabled" {
 		t.Errorf("status = %v, want enabled", got["status"])
@@ -35,6 +35,9 @@ func TestWebhooks_SecretOnlyOnCreateAndRotate(t *testing.T) {
 	_, rotated := do(t, s, http.MethodPost, "webhooks/"+id+"/signing-secret/rotate", nil, "")
 	if rotated["signing_secret"] == secret || !strings.HasPrefix(rotated["signing_secret"].(string), "whsec_") {
 		t.Errorf("rotate = %v, want a new whsec_ secret", rotated)
+	}
+	if _, got := do(t, s, http.MethodGet, "webhooks/"+id, nil, ""); got["signing_secret"] != rotated["signing_secret"] {
+		t.Errorf("GET after rotate signing_secret = %v, want the rotated one", got["signing_secret"])
 	}
 }
 

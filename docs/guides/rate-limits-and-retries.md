@@ -10,11 +10,11 @@ Resend's default limit is 10 requests per second per team ([Resend docs](https:/
 
 ## What the provider does
 
-**Pacing.** One token bucket per provider configuration, shared by all resources, data sources and actions, allows `requests_per_second` (default `10`) on average, with bursts of up to `max(1, ceil(requests_per_second))`. Waiting requests stop if Terraform is cancelled.
+**Pacing.** One token bucket per provider configuration, shared by all resources, data sources and actions, spaces requests evenly at `requests_per_second` (default `10`), so no second sees more than that, including the first second of a run. Waiting requests stop if Terraform is cancelled.
 
 **429 Too Many Requests.** The request was not processed, so it is retried for any HTTP method, up to `max_retries` times (default `5`). The wait comes from `Retry-After`, else `RateLimit-Reset`, else exponential backoff with jitter (from about 500 ms, doubling, capped at 30 seconds). If the server asks for more than 60 seconds, the provider reports the 429 at once instead of waiting.
 
-**Server errors and network failures.** `500`, `502`, `503`, `504` and connection failures are retried with the same rules only when repeating cannot create a duplicate: `GET`, `PUT`, `PATCH`, `DELETE` and similar, and `POST` only with an `Idempotency-Key` header. Other `5xx` responses, such as `501`, are never retried. Retries stop if the run is cancelled.
+**Server errors and network failures.** `500`, `502`, `503`, `504` and connection failures are retried with the same rules only when repeating cannot create a duplicate: `GET`, `PUT`, `PATCH`, `DELETE` and similar, and `POST` only with an `Idempotency-Key` header. Other `5xx` responses, such as `501`, are never retried, nor are connection errors that cannot change on a retry: a host name that does not exist or a TLS certificate that fails verification. A server that sends no response within 60 seconds counts as a connection failure, so a stalled proxy cannot hang a run. Retries stop if the run is cancelled.
 
 **Quota errors.** Resend also answers 429 when the daily or monthly sending quota is used up (sent and received emails both count). These are never retried; the provider stops with `Resend daily sending quota exceeded` (or `monthly`). Wait for the quota to reset or upgrade your plan.
 
@@ -30,7 +30,7 @@ provider "resend" {
 ```
 
 - `requests_per_second` (or `RESEND_REQUESTS_PER_SECOND`, default `10`) must be greater than 0 and can be fractional. Set it to your team's limit, and lower it if other tools share the same team limit: the provider cannot see their requests.
-- `max_retries` (default `5`; `0` disables retries): raise it for large applies on a busy team, lower it to fail fast.
+- `max_retries` (or `RESEND_MAX_RETRIES`, default `5`; `0` disables retries): raise it for large applies on a busy team, lower it to fail fast.
 - Terraform's `-parallelism` (default 10) rarely needs changing; lowering it only reduces how many requests wait.
 
 ## "Resend rate limit still exceeded after retries"

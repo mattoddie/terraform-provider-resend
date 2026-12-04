@@ -2,6 +2,8 @@ package transport
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -122,6 +124,57 @@ func TestBucket_Throttles(t *testing.T) {
 	}
 	if total < 1500*time.Millisecond {
 		t.Errorf("total wait = %v (%v), want >= 1.5s", total, waits)
+	}
+}
+
+// admittedWithin counts how many of n back-to-back waits on b finish before
+// window has passed on the fake clock, advancing it by idle first.
+func admittedWithin(t *testing.T, rate float64, idle, window time.Duration, n int) int {
+	t.Helper()
+	clock := time.Unix(0, 0)
+	b := newBucket(rate, func() time.Time { return clock })
+	b.sleep = func(_ context.Context, d time.Duration) error {
+		clock = clock.Add(d)
+		return nil
+	}
+	if idle > 0 {
+		if err := b.wait(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		clock = clock.Add(idle)
+	}
+	start := clock
+	admitted := 0
+	for range n {
+		if err := b.wait(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if clock.Sub(start) < window {
+			admitted++
+		}
+	}
+	return admitted
+}
+
+// TestBucket_NoBurstOverRate checks that no one-second window, at start or
+// after an idle spell, admits more than the configured rate.
+func TestBucket_NoBurstOverRate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rate float64
+		idle time.Duration
+		want int
+	}{
+		{name: "10/s at start", rate: 10, want: 10},
+		{name: "10/s after idle", rate: 10, idle: time.Minute, want: 10},
+		{name: "2.5/s at start", rate: 2.5, want: 3}, // at 0, 0.4s and 0.8s
+		{name: "0.5/s at start", rate: 0.5, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := admittedWithin(t, tc.rate, tc.idle, time.Second, 30); got != tc.want {
+				t.Errorf("admitted %d requests in the first second, want %d", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -337,6 +390,67 @@ func TestNetworkError_PostNotRetried(t *testing.T) {
 	}
 	if base.calls.Load() != 1 {
 		t.Errorf("attempts = %d, want 1", base.calls.Load())
+	}
+}
+
+// failWith fails every round trip with err.
+type failWith struct {
+	err   error
+	calls atomic.Int32
+}
+
+func (f *failWith) RoundTrip(*http.Request) (*http.Response, error) {
+	f.calls.Add(1)
+	return nil, f.err
+}
+
+// TestNetworkError_PermanentNotRetried checks that errors repeating cannot
+// fix fail at once, while a temporary DNS failure is still retried.
+func TestNetworkError_PermanentNotRetried(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int32
+	}{
+		{"no such host", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "api.resnd.com", IsNotFound: true}}, 1},
+		{"untrusted certificate", &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, 1},
+		{"wrong host certificate", x509.HostnameError{Host: "api.resend.com"}, 1},
+		{"expired certificate", x509.CertificateInvalidError{Reason: x509.Expired}, 1},
+		{"DNS timeout", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "i/o timeout", IsTimeout: true}}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := &failWith{err: tc.err}
+			c := &http.Client{Transport: New(base, Options{MaxRetries: 2, Sleep: (&recorder{}).sleep})}
+			req, _ := http.NewRequest("GET", "https://api.resend.com/domains", nil)
+			resp, err := c.Do(req)
+			if err == nil {
+				_ = resp.Body.Close()
+				t.Fatal("expected the network error")
+			}
+			if got := base.calls.Load(); got != tc.attempts {
+				t.Errorf("attempts = %d, want %d", got, tc.attempts)
+			}
+		})
+	}
+}
+
+// TestNetworkError_UntrustedTLSServerNotRetried checks a real certificate
+// verification failure is recognised as permanent.
+func TestNetworkError_UntrustedTLSServerNotRetried(t *testing.T) {
+	s := &scripted{steps: []func(http.ResponseWriter){ok()}}
+	srv := httptest.NewTLSServer(s)
+	t.Cleanup(srv.Close)
+	rec := &recorder{}
+	// http.DefaultTransport does not trust the test server's certificate.
+	c := newClient(rec, Options{MaxRetries: 2})
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	resp, err := c.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("expected a certificate error")
+	}
+	if len(rec.sleeps) != 0 {
+		t.Errorf("retried a certificate error: sleeps = %v", rec.sleeps)
 	}
 }
 

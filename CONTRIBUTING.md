@@ -70,7 +70,7 @@ CI tests against the fake; the real API runs only when the maintainer starts `ac
 
 - real response shapes and field names (per the SDK structs and API reference), including fields present but null;
 - Resend's normalisation, such as lower-casing emails and addresses;
-- create-only fields (`token`, `signing_secret`) never returned on GET or list;
+- create-only fields never returned on GET or list (an API key's `token`), and fields only GET returns (a webhook's `signing_secret`);
 - error codes and bodies (`{"statusCode", "name", "message"}`): 404 missing, 409 duplicate, 422 invalid;
 - cursor pagination with `limit`, `after` and `before`, including the 422 for invalid combinations;
 - rate limiting with `retry-after`, and quota errors;
@@ -84,9 +84,11 @@ You need Go (per `go.mod`; dev tools run with `go tool`) and Terraform 1.14+ on 
 
 `make build`, `test`, `lint`, `fmt`, `docs` and `testacc` (against the fake) do what they say. `make validate-examples` runs `terraform fmt -check` and `terraform validate` on every scenario against a local build; `make testacc-real` and `make sweep` use the real API (below). For one test: `TF_ACC=1 go test ./internal/services/topic/ -run 'TestAccTopic_' -count=1`.
 
+Acceptance tests use the in-process fake unless `RESEND_ACC_REAL=1` is set, even when `RESEND_API_KEY` is exported; against the fake the harness ignores your key, base URL, `RESEND_REQUESTS_PER_SECOND` and `RESEND_MAX_RETRIES`.
+
 With OpenTofu: `TF_ACC_TERRAFORM_PATH=$(command -v tofu) TF_ACC_PROVIDER_HOST=registry.opentofu.org make testacc` (without the host, OpenTofu rejects the provider address).
 
-**Real API.** Set `RESEND_API_KEY` (a full-access key for a test team) and `RESEND_TEST_DOMAIN` (a subdomain you control), then `make testacc-real`. Tests that need a domain skip without `RESEND_TEST_DOMAIN`, and verification tests need its records published. Tests that inject failures, edit objects behind Terraform's back or send email run only against the fake and say so when skipped. Test objects are named `tfacc-…`; `make sweep` deletes only those, never `RESEND_TEST_DOMAIN`.
+**Real API.** Set `RESEND_API_KEY` (a full-access key for a test team) and `RESEND_TEST_DOMAIN` (a subdomain you control), then `make testacc-real`, which sets `RESEND_ACC_REAL=1` (as does `make sweep`; set it yourself to run one test against the real API). Tests that need a domain skip without `RESEND_TEST_DOMAIN`, and verification tests need its records published. Tests that inject failures, edit objects behind Terraform's back or send email run only against the fake and say so when skipped. Test objects are named `tfacc-…`; `make sweep` deletes only those, never `RESEND_TEST_DOMAIN`.
 
 **CI** (`test.yml`, on pushes and pull requests) runs the lint and vet checks, govulncheck, unit tests, a `docs/` freshness check, `make validate-examples`, and `make testacc` on Terraform 1.10, 1.14 and latest and the latest OpenTofu.
 

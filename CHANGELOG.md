@@ -2,6 +2,60 @@
 
 All notable changes to this provider are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.2.0 (2026-12-04)
+
+### Provider
+
+- Requests are spaced evenly at `requests_per_second`, so the start of a run, or the first second after an idle spell, no longer sends up to twice the limit and draws 429s.
+- A server that accepts a connection but never responds no longer hangs `terraform apply`: the attempt fails after 60 seconds without a response (retried only when safe), and TLS handshakes time out after 10 seconds.
+- Errors a retry cannot fix (an unknown host, such as a typo in `base_url`, or a failed TLS certificate check) are reported at once instead of after about 15 seconds of retries.
+- New `RESEND_MAX_RETRIES` environment variable, used when `max_retries` is unset. `max_retries` is now at most 100.
+- Listing stops with an error instead of looping if the API returns the same page again.
+
+### Domains
+
+- Leaving `tracking_subdomain` out of a `resend_domain`'s configuration keeps the current value, instead of trying to clear it, which Resend does not allow. An imported domain with a tracking subdomain no longer plans a change. To drop it, recreate the domain.
+- The `resend_domain` and `resend_template` list resources stop reading pages once `limit` is reached.
+
+### API keys
+
+- The ephemeral `resend_api_key` escapes the key ID when deleting the key.
+
+### Webhooks
+
+- `resend_webhook.signing_secret` is read from Resend on every refresh, so it is set after an import and a secret rotated outside Terraform is picked up.
+
+### Contacts
+
+- A contact whose configuration omits `properties` keeps its properties, including on the first apply after an import. Removing `properties` altogether now leaves the values on the contact.
+- `resend_contact_segment` refuses to take over a membership that already exists and gives the `terraform import` command instead.
+- Contact emails containing characters such as `#`, `?` or `%` are escaped in association import IDs, and segment IDs are escaped when listing contacts.
+
+### Broadcasts
+
+- `reply_to = []` no longer fails with "Provider produced inconsistent result after apply".
+
+### Events and automations
+
+- Creating a `resend_event` whose name already exists fails with the `terraform import` command to use, instead of a bare 409.
+
+### Suppressions
+
+- Update plans no longer show `source_id` as known after apply.
+
+### Inboxes
+
+- `resend_inbox.receiving_address` no longer shows `(known after apply)` when an inbox without forwarding is updated in place.
+
+### Email
+
+- `resend_email_send` and `resend_email_batch_send`: `from` is optional when `template` is set; the template's sender is used.
+- `resend_email_batch_send`: each email accepts `scheduled_at`.
+
+### Account
+
+- The `resend_log` data source's descriptions say request and response bodies are stored in state in plain text.
+
 ## 0.1.0 (2026-12-04)
 
 First release.

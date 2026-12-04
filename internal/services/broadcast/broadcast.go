@@ -38,14 +38,15 @@ type broadcastModel struct {
 	CreatedAt   types.String `tfsdk:"created_at"`
 }
 
-// setFromAPI copies what the API returns for a broadcast.
+// setFromAPI copies what the API returns for a broadcast. A known empty
+// reply_to in m is kept, as Resend returns none for it.
 func (m *broadcastModel) setFromAPI(b resendx.Broadcast) {
 	m.ID = types.StringValue(b.ID)
 	m.SegmentID = types.StringValue(b.SegmentID)
 	m.From = types.StringValue(b.From)
 	m.Subject = types.StringValue(b.Subject)
 	m.Name = optString(b.Name)
-	m.ReplyTo = replyToValue(b.ReplyTo)
+	m.ReplyTo = replyToValue(b.ReplyTo, m.ReplyTo)
 	m.PreviewText = optString(b.PreviewText)
 	m.HTML = optString(b.HTML)
 	m.Text = optString(b.Text)
@@ -97,9 +98,13 @@ func optString(api *string) types.String {
 	return types.StringValue(*api)
 }
 
-// replyToValue maps the API's reply_to to a list; none is null.
-func replyToValue(api []string) types.List {
+// replyToValue maps the API's reply_to to a list; none is null unless prior
+// is a known empty list, which is kept.
+func replyToValue(api []string, prior types.List) types.List {
 	if len(api) == 0 {
+		if !prior.IsNull() && !prior.IsUnknown() && len(prior.Elements()) == 0 {
+			return prior
+		}
 		return types.ListNull(types.StringType)
 	}
 	elems := make([]attr.Value, len(api))

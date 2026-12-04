@@ -125,11 +125,12 @@ func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"must suit its type: give a `number` property `36`, not `\"36\"`. The attribute is " +
 					"dynamically typed so values can mix strings and numbers. **Only the keys you configure " +
 					"are managed:** other properties on the contact (set elsewhere, or fallback values " +
-					"Resend reports) are ignored, and omitting `properties` leaves them all alone. A " +
-					"configured property changed outside Terraform shows as a change to revert. Updated in " +
-					"place; a key removed from the configuration is removed from the contact. After an " +
-					"import every property is read, so the first plan may propose removing those you do not " +
-					"list.",
+					"Resend reports) are ignored. A configured property changed outside Terraform shows as a " +
+					"change to revert. Updated in place; a key removed from `properties` is removed from the " +
+					"contact. Omitting `properties` altogether, or removing it, manages none and leaves every " +
+					"property on the contact as it is. After an import every property is read; if the " +
+					"configuration omits `properties`, the first plan shows it changing to null, which " +
+					"changes nothing in Resend.",
 				Optional:   true,
 				Validators: []validator.Dynamic{propertiesValidator{}},
 			},

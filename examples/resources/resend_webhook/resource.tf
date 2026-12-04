@@ -1,5 +1,5 @@
-# Receive delivery problems at an HTTPS endpoint. The signing secret is stored
-# in state (sensitive).
+# Receive delivery events, including bounces and complaints, at an HTTPS
+# endpoint. The signing secret is stored in state (sensitive).
 resource "resend_webhook" "events" {
   endpoint = "https://example.com/resend/webhooks"
   events   = ["email.delivered", "email.bounced", "email.complained"]

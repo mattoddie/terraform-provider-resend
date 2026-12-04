@@ -84,20 +84,23 @@ func (d *logDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, re
 		Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 	}
 	attrs["request_body"] = schema.StringAttribute{
-		MarkdownDescription: "The request's JSON body; null if it had none. Sensitive: request bodies can hold " +
-			"email content and personal data.",
+		MarkdownDescription: "The request's JSON body; null if it had none. Request bodies can hold email " +
+			"content and personal data. Sensitive, which hides it in plan output, but stored in state in plain " +
+			"text: protect your state.",
 		Computed:  true,
 		Sensitive: true,
 	}
 	attrs["response_body"] = schema.StringAttribute{
-		MarkdownDescription: "The response's JSON body; null if it had none. Sensitive: responses can hold secrets " +
-			"such as a new API key's token or a webhook's signing secret.",
+		MarkdownDescription: "The response's JSON body; null if it had none. Responses can hold secrets such as " +
+			"a new API key's token or a webhook's signing secret. Sensitive, which hides it in plan output, but " +
+			"stored in state in plain text: protect your state.",
 		Computed:  true,
 		Sensitive: true,
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads one entry of the account's API request log, including the request and " +
-			"response bodies. Use `resend_logs` to find entries.",
+			"response bodies, which are stored in state in plain text and can hold secrets. Use `resend_logs` to " +
+			"find entries.",
 		Attributes: attrs,
 	}
 }

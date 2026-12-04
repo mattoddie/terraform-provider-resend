@@ -49,13 +49,8 @@ action "resend_oauth_grant_revoke" "older" {
   }
 }
 
-data "resend_oauth_grants" "all" {
-  depends_on = [terraform_data.revoke]
-}
 `, older),
 			ConfigStateChecks: []statecheck.StateCheck{
-				statecheck.ExpectKnownValue(ds, tfjsonpath.New("grants").AtSliceIndex(0).AtMapKey("revoked_at"), knownvalue.Null()),
-				statecheck.ExpectKnownValue(ds, tfjsonpath.New("grants").AtSliceIndex(1).AtMapKey("revoked_at"), knownvalue.NotNull()),
 				acctest.CheckFunc(func() error {
 					for _, r := range acctest.Fake().Requests() {
 						if r.Method == "DELETE" && r.Path == "/oauth/grants/"+older {
@@ -64,6 +59,15 @@ data "resend_oauth_grants" "all" {
 					}
 					return fmt.Errorf("no DELETE /oauth/grants/%s", older)
 				}),
+			},
+		},
+		// Terraform 1.14 may run the action after reading data sources in the
+		// same apply, so read the grants again in a step of their own.
+		resource.TestStep{
+			Config: `data "resend_oauth_grants" "all" {}`,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue(ds, tfjsonpath.New("grants").AtSliceIndex(0).AtMapKey("revoked_at"), knownvalue.Null()),
+				statecheck.ExpectKnownValue(ds, tfjsonpath.New("grants").AtSliceIndex(1).AtMapKey("revoked_at"), knownvalue.NotNull()),
 			},
 		},
 	)

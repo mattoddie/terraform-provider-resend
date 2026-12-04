@@ -29,9 +29,10 @@ func TestAccEmailBatchSendAction_basic(t *testing.T) {
         tags    = [{ name = "batch", value = "b1" }]
       },
       {
-        from     = "hello@example.com"
-        to       = ["b@example.com", "c@example.com"]
-        template = { id = "welcome", variables = jsonencode({ name = "Bo", seats = 2 }) }
+        from         = "hello@example.com"
+        to           = ["b@example.com", "c@example.com"]
+        template     = { id = "welcome", variables = jsonencode({ name = "Bo", seats = 2 }) }
+        scheduled_at = "in 1 hour"
       },
     ]`),
 		ConfigStateChecks: []statecheck.StateCheck{
@@ -41,7 +42,7 @@ func TestAccEmailBatchSendAction_basic(t *testing.T) {
 					return fmt.Errorf("got %d POST /emails/batch, want 1", len(reqs))
 				}
 				const want = `[{"from":"hello@example.com","subject":"One","tags":[{"name":"batch","value":"b1"}],"text":"First","to":["a@example.com"]},` +
-					`{"from":"hello@example.com","template":{"id":"welcome","variables":{"name":"Bo","seats":2}},"to":["b@example.com","c@example.com"]}]`
+					`{"from":"hello@example.com","scheduled_at":"in 1 hour","template":{"id":"welcome","variables":{"name":"Bo","seats":2}},"to":["b@example.com","c@example.com"]}]`
 				if got := strings.TrimSpace(string(reqs[0].Body)); got != want {
 					return fmt.Errorf("body = %s\nwant   %s", got, want)
 				}
@@ -50,12 +51,15 @@ func TestAccEmailBatchSendAction_basic(t *testing.T) {
 				}
 				n := 0
 				for _, e := range acctest.Fake().Collection(fakeresend.EmailsCollection).List() {
-					if e["subject"] == "One" || fmt.Sprint(e["to"]) == "[b@example.com c@example.com]" {
+					switch {
+					case e["subject"] == "One" && e["last_event"] == "sent":
+						n++
+					case fmt.Sprint(e["to"]) == "[b@example.com c@example.com]" && e["last_event"] == "scheduled":
 						n++
 					}
 				}
 				if n != 2 {
-					return fmt.Errorf("the fake recorded %d of the batch's emails as sent, want 2", n)
+					return fmt.Errorf("the fake recorded %d of the batch's emails as sent or scheduled, want 2", n)
 				}
 				return nil
 			}),

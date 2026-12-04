@@ -174,6 +174,36 @@ func TestConfigure_RequestsPerSecondEnvFallback(t *testing.T) {
 	}
 }
 
+func TestConfigure_MaxRetriesEnvFallback(t *testing.T) {
+	t.Setenv("RESEND_MAX_RETRIES", "")
+	resp := configure(t, map[string]any{"api_key": "re_x"})
+	if got := resp.ResourceData.(*clients.Clients).MaxRetries; got != 5 {
+		t.Errorf("default: max retries = %d, want 5", got)
+	}
+
+	t.Setenv("RESEND_MAX_RETRIES", "0")
+	resp = configure(t, map[string]any{"api_key": "re_x"})
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", resp.Diagnostics)
+	}
+	if got := resp.ResourceData.(*clients.Clients).MaxRetries; got != 0 {
+		t.Errorf("env value: max retries = %d, want 0", got)
+	}
+
+	resp = configure(t, map[string]any{"api_key": "re_x", "max_retries": int64(8)})
+	if got := resp.ResourceData.(*clients.Clients).MaxRetries; got != 8 {
+		t.Errorf("config should win over env: max retries = %d, want 8", got)
+	}
+
+	for _, bad := range []string{"-1", "2.5", "many"} {
+		t.Setenv("RESEND_MAX_RETRIES", bad)
+		resp := configure(t, map[string]any{"api_key": "re_x"})
+		if !resp.Diagnostics.HasError() || !strings.Contains(resp.Diagnostics.Errors()[0].Detail(), "RESEND_MAX_RETRIES") {
+			t.Errorf("env value %q should be rejected, got %v", bad, resp.Diagnostics)
+		}
+	}
+}
+
 func TestValidateConfig_RequestsPerSecondMessage(t *testing.T) {
 	diags := validate(t, map[string]any{"requests_per_second": -1.0})
 	if count(diags, tfprotov6.DiagnosticSeverityError) != 1 || !strings.Contains(diags[0].Detail, "must be greater than 0") {

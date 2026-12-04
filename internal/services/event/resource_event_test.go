@@ -231,6 +231,27 @@ func TestAccEvent_generateConfig(t *testing.T) {
 	})
 }
 
+// TestAccEvent_refusesExisting checks that creating an event whose name is
+// taken fails with an import hint instead of adopting the existing event.
+func TestAccEvent_refusesExisting(t *testing.T) {
+	name := acctest.RandomName(t)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: eventConfig(name, "") + fmt.Sprintf(`
+resource "resend_event" "again" {
+  name       = %q
+  depends_on = [resend_event.test]
+}
+`, name),
+				ExpectError: regexp.MustCompile(`(?s)Event already exists.*terraform\s+import\s+resend_event\.<name>\s+` + regexp.QuoteMeta(name)),
+			},
+		},
+	})
+}
+
 func TestAccEvent_disappears(t *testing.T) {
 	acctest.SkipIfReal(t, "deletes the event behind Terraform's back through the fake")
 	name := acctest.RandomName(t)

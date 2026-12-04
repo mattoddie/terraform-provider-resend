@@ -117,7 +117,7 @@ terraform apply -var endpoint=https://app.example.com/webhooks/resend -var signi
 
 ~> **The old secret stops working as soon as Resend rotates it.** Requests sent before your application picks up the new secret fail verification. Have the application reload the secret when it changes (or on a verification failure), and replay events that failed in that window.
 
-**After import**, `signing_secret` and `rotate_signing_secret_trigger` are null, so a configuration that sets the trigger, as the scenario does, **rotates the secret in the first apply after the import**, and your application's secret stops working then. To choose the moment, import without `rotate_signing_secret_trigger` (and without the Secrets Manager version, which has nothing to write yet), apply, and add both when ready. See the [`resend_webhook` page](../resources/webhook#import) for import syntax.
+**After import**, `signing_secret` holds the current secret but `rotate_signing_secret_trigger` is null, so a configuration that sets the trigger, as the scenario does, **rotates the secret in the first apply after the import**, and your application's secret stops working then. To choose the moment, import without `rotate_signing_secret_trigger` (and without the Secrets Manager version), apply, and add both when ready. See the [`resend_webhook` page](../resources/webhook#import) for import syntax.
 
 ## Replaying missed events
 

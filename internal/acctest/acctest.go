@@ -1,6 +1,7 @@
 // Package acctest is the acceptance-test harness. Tests run against the
-// in-process fake (internal/fakeresend), or the real API when RESEND_API_KEY
-// is set.
+// in-process fake (internal/fakeresend), or the real API only when
+// RESEND_ACC_REAL=1 is set, so an exported RESEND_API_KEY never sends a test
+// run to a real team by accident.
 //
 // Every package with acceptance tests declares
 //
@@ -34,10 +35,18 @@ import (
 // sweepers can tell test leftovers from real objects.
 const NamePrefix = "tfacc-"
 
-// fakeRequestsPerSecond is the rate limit against the fake unless
-// RESEND_REQUESTS_PER_SECOND is set; the real default (10) would only slow
-// the suite.
+// fakeRequestsPerSecond is the rate limit against the fake unless the
+// package's fake setup sets RESEND_REQUESTS_PER_SECOND; the real default (10)
+// would only slow the suite.
 const fakeRequestsPerSecond = "1000"
+
+// fakeClearedEnv are the provider's environment variables, cleared before
+// tests against the fake.
+var fakeClearedEnv = []string{"RESEND_API_KEY", "RESEND_BASE_URL", "RESEND_REQUESTS_PER_SECOND", "RESEND_MAX_RETRIES"}
+
+// RealEnv is the environment variable that, set to "1", runs the tests
+// against the real API with RESEND_API_KEY. Anything else uses the fake.
+const RealEnv = "RESEND_ACC_REAL"
 
 // ProtoV6ProviderFactories serves the provider in-process as "resend",
 // configured from RESEND_API_KEY and RESEND_BASE_URL, which point at the fake
@@ -60,7 +69,7 @@ var (
 )
 
 // Main is the TestMain for every package with acceptance tests. It uses the
-// fake unless RESEND_API_KEY is set at start. The fake starts on first need
+// fake unless RESEND_ACC_REAL=1 is set at start. The fake starts on first need
 // (Fake, PreCheck, Clients or the provider factories) and sets RESEND_API_KEY
 // and RESEND_BASE_URL, so a run without TF_ACC never starts it. Main also
 // enables sweepers (-sweep=all), which only run against the real API.
@@ -75,10 +84,22 @@ func MainWithFakeSetup(m *testing.M, setup func()) {
 }
 
 // prepare decides whether the tests use the fake and runs setup if they do.
+// Against the fake it clears RESEND_API_KEY and RESEND_BASE_URL, so nothing
+// configured before the fake starts can reach the real API.
 func prepare(setup func()) {
 	mainCalled = true
-	usingFake = os.Getenv("RESEND_API_KEY") == ""
-	if usingFake && setup != nil {
+	usingFake = os.Getenv(RealEnv) != "1"
+	if !usingFake {
+		return
+	}
+	// Every provider setting from the environment is cleared, so a value
+	// exported for the real API cannot change how the fake tests behave.
+	for _, k := range fakeClearedEnv {
+		if err := os.Unsetenv(k); err != nil {
+			panic("acctest: unsetting " + k + ": " + err.Error())
+		}
+	}
+	if setup != nil {
 		setup()
 	}
 }
@@ -108,7 +129,7 @@ func PreCheck(t *testing.T) {
 		t.Fatal("acctest.Main was not called: add `func TestMain(m *testing.M) { acctest.Main(m) }` to this package")
 	}
 	if !usingFake && os.Getenv("RESEND_API_KEY") == "" {
-		t.Fatal("RESEND_API_KEY must be set to run acceptance tests against the real Resend API")
+		t.Fatal(RealEnv + "=1 is set, so RESEND_API_KEY must be set to run acceptance tests against the real Resend API")
 	}
 	Fake()
 }
