@@ -18,10 +18,14 @@ resource "resend_api_key" "admin" {
 }
 
 # A key that can only send email, and only from one domain.
+data "resend_domain" "example" {
+  name = "mail.example.com"
+}
+
 resource "resend_api_key" "app" {
   name       = "my-app"
   permission = "sending_access"
-  domain_id  = resend_domain.example.id
+  domain_id  = data.resend_domain.example.id
 }
 
 output "app_api_key" {
