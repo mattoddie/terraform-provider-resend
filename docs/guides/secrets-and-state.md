@@ -11,7 +11,7 @@ description: |-
 | Value | Where | Notes |
 |---|---|---|
 | `token` | `resend_api_key` resource | The API key itself, returned only when the key is created. |
-| `signing_secret` | `resend_webhook` resource and data source | Verifies webhook payloads. Read from Resend on every refresh. Changing `rotate_signing_secret_trigger` rotates it. |
+| `signing_secret` | `resend_webhook` resource | Verifies webhook payloads. Read from Resend on every refresh. Changing `rotate_signing_secret_trigger` rotates it. |
 | `html`, `text` | `resend_email` and `resend_received_email` data sources | Email bodies, which often hold magic links, one-time codes or password-reset URLs. |
 | `request_body`, `response_body` | `resend_log` data source | Requests can hold email content and personal data; responses can hold a new API key's token or a webhook's signing secret. |
 | `token` | `resend_api_key` ephemeral resource | Not stored. |

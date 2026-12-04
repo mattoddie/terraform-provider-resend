@@ -24,7 +24,6 @@ All notable changes to this provider are recorded here. The format follows [Keep
 ### Webhooks
 
 - `resend_webhook.signing_secret` is read from Resend on every refresh, so it is set after an import and a secret rotated outside Terraform is picked up.
-- The `resend_webhook` data source has a sensitive `signing_secret` attribute.
 
 ### Contacts
 

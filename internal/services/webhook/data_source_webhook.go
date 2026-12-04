@@ -30,12 +30,11 @@ type webhookDataSource struct {
 }
 
 type webhookDataSourceModel struct {
-	ID            types.String `tfsdk:"id"`
-	Endpoint      types.String `tfsdk:"endpoint"`
-	Events        types.Set    `tfsdk:"events"`
-	Enabled       types.Bool   `tfsdk:"enabled"`
-	CreatedAt     types.String `tfsdk:"created_at"`
-	SigningSecret types.String `tfsdk:"signing_secret"`
+	ID        types.String `tfsdk:"id"`
+	Endpoint  types.String `tfsdk:"endpoint"`
+	Events    types.Set    `tfsdk:"events"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	CreatedAt types.String `tfsdk:"created_at"`
 }
 
 func (d *webhookDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -44,8 +43,9 @@ func (d *webhookDataSource) Metadata(_ context.Context, req datasource.MetadataR
 
 func (d *webhookDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Looks up a webhook by `id` or `endpoint` (exactly one), including its signing " +
-			"secret, which is stored in state in plain text.",
+		MarkdownDescription: "Looks up a webhook by `id` or `endpoint` (exactly one). It leaves out the signing " +
+			"secret, so the secret is not stored in this data source's state; the `resend_webhook` " +
+			"resource has it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The webhook's ID.",
@@ -71,13 +71,6 @@ func (d *webhookDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				MarkdownDescription: "When the webhook was created, as the API returns it.",
 				Computed:            true,
 			},
-			"signing_secret": schema.StringAttribute{
-				MarkdownDescription: "The `whsec_` secret Resend signs the webhook's events with, to verify " +
-					"requests; null if Resend does not return it. Sensitive, but stored in state in plain text: " +
-					"protect your state.",
-				Computed:  true,
-				Sensitive: true,
-			},
 		},
 	}
 }
@@ -99,8 +92,20 @@ func (d *webhookDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	id := config.ID.ValueString()
-	if config.ID.IsNull() {
+	var h hook
+	if !config.ID.IsNull() {
+		w, err := d.client.SDK.Webhooks.GetWithContext(ctx, url.PathEscape(config.ID.ValueString()))
+		if err != nil {
+			if resendx.IsNotFound(err) {
+				resp.Diagnostics.AddAttributeError(path.Root("id"), "Webhook not found",
+					fmt.Sprintf("No Resend webhook has the ID %q.", config.ID.ValueString()))
+				return
+			}
+			tfx.AddError(&resp.Diagnostics, "Looking up webhook", err)
+			return
+		}
+		h = hookFromWebhook(w)
+	} else {
 		hooks, err := listWebhooks(ctx, d.client.SDK)
 		if err != nil {
 			tfx.AddError(&resp.Diagnostics, "Looking up webhook", err)
@@ -118,8 +123,7 @@ func (d *webhookDataSource) Read(ctx context.Context, req datasource.ReadRequest
 				fmt.Sprintf("No Resend webhook has the endpoint %q.", config.Endpoint.ValueString()))
 			return
 		case 1:
-			// List items have no signing secret: get the webhook by ID.
-			id = matches[0].Id
+			h = hookFromList(matches[0])
 		default:
 			resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Ambiguous webhook endpoint",
 				fmt.Sprintf("More than one Resend webhook has the endpoint %q (%d webhooks). Look the webhook up by id instead.",
@@ -127,24 +131,12 @@ func (d *webhookDataSource) Read(ctx context.Context, req datasource.ReadRequest
 			return
 		}
 	}
-	w, err := d.client.SDK.Webhooks.GetWithContext(ctx, url.PathEscape(id))
-	if err != nil {
-		if resendx.IsNotFound(err) {
-			resp.Diagnostics.AddAttributeError(path.Root("id"), "Webhook not found",
-				fmt.Sprintf("No Resend webhook has the ID %q.", id))
-			return
-		}
-		tfx.AddError(&resp.Diagnostics, "Looking up webhook", err)
-		return
-	}
-	h := hookFromWebhook(w)
 	state := webhookDataSourceModel{
-		ID:            types.StringValue(h.ID),
-		Endpoint:      types.StringValue(h.Endpoint),
-		Events:        eventsSet(h.Events),
-		Enabled:       h.enabled(&resp.Diagnostics),
-		CreatedAt:     types.StringValue(h.CreatedAt),
-		SigningSecret: tfx.StringOrNull(h.SigningSecret),
+		ID:        types.StringValue(h.ID),
+		Endpoint:  types.StringValue(h.Endpoint),
+		Events:    eventsSet(h.Events),
+		Enabled:   h.enabled(&resp.Diagnostics),
+		CreatedAt: types.StringValue(h.CreatedAt),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
