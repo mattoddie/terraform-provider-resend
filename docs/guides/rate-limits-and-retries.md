@@ -30,7 +30,7 @@ provider "resend" {
 ```
 
 - `requests_per_second` (or `RESEND_REQUESTS_PER_SECOND`, default `10`) must be greater than 0 and can be fractional. Set it to your team's limit, and lower it if other tools share the same team limit: the provider cannot see their requests.
-- `max_retries` (default `5`; `0` disables retries): raise it for large applies on a busy team, lower it to fail fast.
+- `max_retries` (or `RESEND_MAX_RETRIES`, default `5`; `0` disables retries): raise it for large applies on a busy team, lower it to fail fast.
 - Terraform's `-parallelism` (default 10) rarely needs changing; lowering it only reduces how many requests wait.
 
 ## "Resend rate limit still exceeded after retries"

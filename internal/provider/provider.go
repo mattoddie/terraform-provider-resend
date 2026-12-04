@@ -97,7 +97,7 @@ func (p *ResendProvider) Schema(_ context.Context, _ provider.SchemaRequest, res
 				Validators:          []validator.Float64{positiveFloat64{}},
 			},
 			"max_retries": schema.Int64Attribute{
-				MarkdownDescription: "Maximum retries after a rate limit (`429`) or transient server error. `0` disables retries. Defaults to `5`.",
+				MarkdownDescription: "Maximum retries after a rate limit (`429`) or transient server error. `0` disables retries. Defaults to `5`. Can also be set with the `RESEND_MAX_RETRIES` environment variable.",
 				Optional:            true,
 				Validators:          []validator.Int64{int64validator.AtLeast(0)},
 			},
@@ -196,8 +196,19 @@ func (p *ResendProvider) Configure(ctx context.Context, req provider.ConfigureRe
 		}
 	}
 	maxRetries := int64(defaultMaxRetries)
-	if !data.MaxRetries.IsNull() {
+	switch v := os.Getenv("RESEND_MAX_RETRIES"); {
+	case !data.MaxRetries.IsNull():
 		maxRetries = data.MaxRetries.ValueInt64()
+	case v != "":
+		var err error
+		maxRetries, err = strconv.ParseInt(v, 10, 64)
+		if err != nil || maxRetries < 0 {
+			resp.Diagnostics.AddError(
+				"Invalid RESEND_MAX_RETRIES",
+				fmt.Sprintf("RESEND_MAX_RETRIES must be a whole number, 0 or more, got %q.", v),
+			)
+			return
+		}
 	}
 
 	c, err := clients.New(clients.Config{
