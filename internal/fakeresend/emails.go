@@ -40,7 +40,8 @@ const (
 //     (with signed download URLs);
 //   - POST /emails/{id}/cancel and PATCH /emails/{id} (scheduled_at) need a
 //     scheduled email (422 otherwise);
-//   - GET /emails/receiving/{id} returns a received email.
+//   - GET /emails/receiving/{id} returns a received email, with null
+//     authentication and a signed raw link unless seeded with them.
 func registerEmails(s *Server) {
 	s.Handle(http.MethodPost, "/emails", sendEmail)
 	s.Handle(http.MethodPost, "/emails/batch", sendBatch)
@@ -95,6 +96,17 @@ func getReceivedEmail(w http.ResponseWriter, s *Server, id string) {
 		return
 	}
 	e["object"] = "email"
+	// Fields a seeded email leaves out: no authentication results (as for
+	// emails received before Resend added them) and a fresh signed link.
+	if _, ok := e["authentication"]; !ok {
+		e["authentication"] = nil
+	}
+	if _, ok := e["raw"]; !ok {
+		e["raw"] = map[string]any{
+			"download_url": "https://inbound-cdn.resend.com/" + id + "/raw?signature=fake",
+			"expires_at":   time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+		}
+	}
 	WriteJSON(w, http.StatusOK, e)
 }
 

@@ -17,12 +17,14 @@ func Resources() []func() resource.Resource {
 
 // DataSources returns the area's data sources.
 func DataSources() []func() datasource.DataSource {
-	return []func() datasource.DataSource{NewContactDataSource, NewContactsDataSource}
+	return []func() datasource.DataSource{NewContactDataSource, NewContactsDataSource, NewContactImportsDataSource}
 }
 
 // ListResources returns the area's list resources.
 func ListResources() []func() list.ListResource {
-	return []func() list.ListResource{NewContactListResource}
+	return []func() list.ListResource{
+		NewContactListResource, NewContactSegmentListResource, NewContactTopicSubscriptionListResource,
+	}
 }
 
 // Actions returns the area's actions.

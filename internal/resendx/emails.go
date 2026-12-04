@@ -102,8 +102,17 @@ func (c *Client) ListEmailAttachments(ctx context.Context, id string, opts *rese
 	return out.Data, out.HasMore, nil
 }
 
+// ReceivedEmailAuthentication is a received email's SPF, DKIM and DMARC
+// results: pass, fail, gray, processing_failed or unknown.
+type ReceivedEmailAuthentication struct {
+	SPF   *string `json:"spf"`
+	DKIM  *string `json:"dkim"`
+	DMARC *string `json:"dmarc"`
+}
+
 // ReceivedEmail is GET /emails/receiving/{id}, without the raw message's
-// signed download URL.
+// signed download URL. The SDK's lacks authentication and cannot tell null
+// html or text from empty.
 type ReceivedEmail struct {
 	ID          string                     `json:"id"`
 	From        string                     `json:"from"`
@@ -119,6 +128,8 @@ type ReceivedEmail struct {
 	MessageID   *string                    `json:"message_id"`
 	CreatedAt   string                     `json:"created_at"`
 	Attachments []AttachmentMeta           `json:"attachments"`
+	// Authentication is null for emails received before Resend added it.
+	Authentication *ReceivedEmailAuthentication `json:"authentication"`
 }
 
 // GetReceivedEmail reads a received email by id.

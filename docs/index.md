@@ -35,11 +35,11 @@ Data sources read objects whether or not Terraform manages them. List resources 
 | Webhooks | `resend_webhook` (also an ephemeral resource) | `resend_webhook`, `resend_webhooks`, `resend_webhook_event`, `resend_webhook_events` | `resend_webhook` | `resend_webhook_event_replay` |
 | Templates | `resend_template` | `resend_template`, `resend_templates` | `resend_template` | `resend_template_publish`, `resend_template_duplicate` |
 | Topics | `resend_topic` | `resend_topic`, `resend_topics` | `resend_topic` | |
-| Contacts | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | `resend_contact`, `resend_contacts`, `resend_contact_property`, `resend_contact_properties`, `resend_segment`, `resend_segments` | `resend_contact`, `resend_contact_property`, `resend_segment` | `resend_contact_import` |
+| Contacts | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | `resend_contact`, `resend_contacts`, `resend_contact_imports`, `resend_contact_property`, `resend_contact_properties`, `resend_segment`, `resend_segments` | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | `resend_contact_import` |
 | Broadcasts | `resend_broadcast` (drafts) | `resend_broadcast`, `resend_broadcasts` | `resend_broadcast` | `resend_broadcast_send`, `resend_broadcast_cancel`, `resend_broadcast_duplicate` |
 | Events & Automations | `resend_event`, `resend_automation` | `resend_event`, `resend_events`, `resend_automation`, `resend_automations`, `resend_automation_runs` | `resend_event`, `resend_automation` | `resend_event_send`, `resend_automation_stop`, `resend_automation_duplicate`, `resend_automation_run_cancel` |
-| Suppressions | `resend_suppression` | `resend_suppression`, `resend_suppressions` | `resend_suppression` | |
-| Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | `resend_inbox`, `resend_inboxes` | `resend_inbox` | |
+| Suppressions | `resend_suppression` | `resend_suppression`, `resend_suppressions` | `resend_suppression` | `resend_suppression_batch_add`, `resend_suppression_batch_remove` |
+| Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | `resend_inbox`, `resend_inboxes` | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | |
 | Email | | `resend_email`, `resend_received_email` | | `resend_email_send`, `resend_email_batch_send`, `resend_email_reschedule`, `resend_email_cancel` |
 | Account | | `resend_usage`, `resend_email_metrics`, `resend_log`, `resend_logs`, `resend_oauth_grants` | | `resend_oauth_grant_revoke` |
 
