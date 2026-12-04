@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -244,6 +245,161 @@ resource "resend_domain_verification" "test" {
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`value must be one of`),
 			},
+			{
+				Config: `
+resource "resend_domain_verification" "test" {
+  domain_id = "d91cd9bd-1176-453e-8fc1-35364d380206"
+  scope     = []
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must contain at least 1`),
+			},
+			{
+				Config: `
+resource "resend_domain_verification" "test" {
+  domain_id = "d91cd9bd-1176-453e-8fc1-35364d380206"
+  scope     = ["dkim"]
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`value must be one of`),
+			},
 		},
 	})
+}
+
+// forgeVerificationConfig is a receiving resend_domain "test", verified by
+// resend_domain_verification "domain", with Forge enabled and a
+// resend_domain_verification "test" with scope = ["forge"] after it.
+func forgeVerificationConfig(name string) string {
+	return domainConfig(name, `  capabilities = { sending = "enabled", receiving = "enabled" }`) + `
+resource "resend_domain_verification" "domain" {
+  domain_id = resend_domain.test.id
+  wait_for  = ["sending", "receiving"]
+}
+
+resource "resend_domain_forge" "test" {
+  domain_id = resend_domain_verification.domain.domain_id
+}
+
+resource "resend_domain_verification" "test" {
+  domain_id = resend_domain_forge.test.domain_id
+  wait_for  = ["sending", "receiving"]
+  scope     = ["forge"]
+}
+`
+}
+
+// TestAccDomainVerification_forgeScope verifies the Forge records of a
+// verified domain with scope = ["forge"]: every verify request carries the
+// scope, and the wait ends once the new Forge records are verified.
+func TestAccDomainVerification_forgeScope(t *testing.T) {
+	acctest.SkipIfReal(t, "Forge cannot be disabled, so it would stay enabled on RESEND_TEST_DOMAIN")
+	name := acctest.TestDomain(t)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: domainConfig(name, `  capabilities = { sending = "enabled", receiving = "enabled" }`) + `
+resource "resend_domain_verification" "domain" {
+  domain_id = resend_domain.test.id
+  wait_for  = ["sending", "receiving"]
+}
+
+resource "resend_domain_forge" "test" {
+  domain_id = resend_domain_verification.domain.domain_id
+}
+`,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(forgeAddr, tfjsonpath.New("records").AtMapKey("spf_cname").AtMapKey("status"),
+						knownvalue.StringExact("not_started")),
+				},
+			},
+			{
+				PreConfig: resetRequests,
+				Config:    forgeVerificationConfig(name),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(verificationAddr, tfjsonpath.New("status"), knownvalue.StringExact("verified")),
+					statecheck.ExpectKnownValue(verificationAddr, tfjsonpath.New("scope"),
+						knownvalue.SetExact([]knownvalue.Check{knownvalue.StringExact("forge")})),
+					expectRequests(http.MethodPost, "/domains/[^/]+/verify", 1),
+					acctest.CheckFunc(func() error { return expectVerifyBodies(`{"scope":["forge"]}`) }),
+				},
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+			{
+				// The refresh sees the verified Forge records.
+				Config: forgeVerificationConfig(name),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(forgeAddr, tfjsonpath.New("records"), knownvalue.MapPartial(map[string]knownvalue.Check{
+						"spf_cname":    knownvalue.ObjectPartial(map[string]knownvalue.Check{"status": knownvalue.StringExact("verified")}),
+						"receiving_mx": knownvalue.ObjectPartial(map[string]knownvalue.Check{"status": knownvalue.StringExact("verified")}),
+					})),
+				},
+			},
+		},
+	})
+}
+
+// TestAccDomainVerification_forgeScopeUnverified checks that scope = ["forge"]
+// on a domain whose other records were never verified fails before
+// requesting verification: a Forge-only check would never verify them.
+func TestAccDomainVerification_forgeScopeUnverified(t *testing.T) {
+	acctest.SkipIfReal(t, "Forge cannot be disabled, so it would stay enabled on RESEND_TEST_DOMAIN")
+	name := acctest.TestDomain(t)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				PreConfig: resetRequests,
+				Config: domainConfig(name, "") + `
+resource "resend_domain_forge" "test" {
+  domain_id = resend_domain.test.id
+}
+
+resource "resend_domain_verification" "test" {
+  domain_id = resend_domain_forge.test.domain_id
+  scope     = ["forge"]
+}
+`,
+				ExpectError: regexp.MustCompile(`(?s)Records outside the scope are not verified.*dkim: .*\(not_started\)`),
+			},
+			{
+				PreConfig: func() {
+					if n := requestCount(http.MethodPost, "/domains/[^/]+/verify"); n != 0 {
+						t.Errorf("verify requests: %d, want 0", n)
+					}
+				},
+				Config: domainConfig(name, ""),
+			},
+		},
+	})
+}
+
+// expectVerifyBodies checks that every POST /domains/{id}/verify the fake
+// recorded had the given body ("" for none). It passes against the real API.
+func expectVerifyBodies(want string) error {
+	if !acctest.UsingFake() {
+		return nil
+	}
+	verifyPath := regexp.MustCompile(`^/domains/[^/]+/verify$`)
+	n := 0
+	for _, r := range acctest.Fake().Requests() {
+		if r.Method != http.MethodPost || !verifyPath.MatchString(r.Path) {
+			continue
+		}
+		n++
+		if got := strings.TrimSpace(string(r.Body)); got != want {
+			return fmt.Errorf("POST %s body = %q, want %q", r.Path, got, want)
+		}
+	}
+	if n == 0 {
+		return fmt.Errorf("no POST /domains/{id}/verify recorded")
+	}
+	return nil
 }

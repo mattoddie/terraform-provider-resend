@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/action"
@@ -29,6 +30,7 @@ type domainVerifyAction struct {
 
 type domainVerifyModel struct {
 	DomainID types.String `tfsdk:"domain_id"`
+	Scope    types.Set    `tfsdk:"scope"`
 }
 
 func (a *domainVerifyAction) Metadata(_ context.Context, req action.MetadataRequest, resp *action.MetadataResponse) {
@@ -39,12 +41,19 @@ func (a *domainVerifyAction) Schema(_ context.Context, _ action.SchemaRequest, r
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Asks Resend to verify a domain's DNS records again, without waiting for the " +
 			"result. Read the outcome from `status` on `resend_domain` or its data source after a refresh; " +
-			"to wait, use the `resend_domain_verification` resource.",
+			"to wait, use the `resend_domain_verification` resource. After enabling Forge, set " +
+			"`scope = [\"forge\"]` to check only the Forge records.",
 		Attributes: map[string]schema.Attribute{
 			"domain_id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the domain to verify.",
 				Required:            true,
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+			},
+			"scope": schema.SetAttribute{
+				MarkdownDescription: scopeDescription,
+				Optional:            true,
+				ElementType:         types.StringType,
+				Validators:          scopeValidators(),
 			},
 		},
 	}
@@ -70,9 +79,18 @@ func (a *domainVerifyAction) Invoke(ctx context.Context, req action.InvokeReques
 		tfx.AddError(&resp.Diagnostics, "Reading domain", err)
 		return
 	}
-	if _, err := a.client.SDK.Domains.VerifyWithContext(ctx, url.PathEscape(id)); err != nil {
+	opts, diags := verifyOptions(ctx, config.Scope)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, err := a.client.SDK.Domains.VerifyWithOptions(ctx, url.PathEscape(id), opts); err != nil {
 		tfx.AddError(&resp.Diagnostics, "Requesting domain verification", err)
 		return
 	}
-	resp.SendProgress(action.InvokeProgressEvent{Message: fmt.Sprintf("Verification requested for %s", d.Name)})
+	msg := fmt.Sprintf("Verification requested for %s", d.Name)
+	if len(opts.Scope) > 0 {
+		msg += " (scope: " + strings.Join(opts.Scope, ", ") + ")"
+	}
+	resp.SendProgress(action.InvokeProgressEvent{Message: msg})
 }

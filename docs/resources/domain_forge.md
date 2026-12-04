@@ -2,12 +2,12 @@
 page_title: "resend_domain_forge Resource - resend"
 subcategory: "Domains"
 description: |-
-  Enables Resend Forge on a domain, moving sending (via a return-path CNAME record) and receiving (via a new MX value) onto Forge. Publish the records in records, then verify them, for example with resend_domain_verification; email flows over the current records until then. Forge cannot be disabled through the API: destroying this resource only removes it from state, with a warning. Domains on a dedicated IP or with legacy DKIM cannot use Forge.
+  Enables Resend Forge on a domain, moving sending (via a return-path CNAME record) and receiving (via a new MX value) onto Forge. Publish the records in records, then verify them with resend_domain_verification or the resend_domain_verify action, setting scope = ["forge"] as Resend recommends, so that only the Forge records are checked; email flows over the current records until then. Forge cannot be disabled through the API: destroying this resource only removes it from state, with a warning. Domains on a dedicated IP or with legacy DKIM cannot use Forge.
 ---
 
 # resend_domain_forge (Resource)
 
-Enables Resend Forge on a domain, moving sending (via a return-path `CNAME` record) and receiving (via a new `MX` value) onto Forge. Publish the records in `records`, then verify them, for example with `resend_domain_verification`; email flows over the current records until then. Forge cannot be disabled through the API: destroying this resource only removes it from state, with a warning. Domains on a dedicated IP or with legacy DKIM cannot use Forge.
+Enables Resend Forge on a domain, moving sending (via a return-path `CNAME` record) and receiving (via a new `MX` value) onto Forge. Publish the records in `records`, then verify them with `resend_domain_verification` or the `resend_domain_verify` action, setting `scope = ["forge"]` as Resend recommends, so that only the Forge records are checked; email flows over the current records until then. Forge cannot be disabled through the API: destroying this resource only removes it from state, with a warning. Domains on a dedicated IP or with legacy DKIM cannot use Forge.
 
 ## Example Usage
 
@@ -16,14 +16,25 @@ resource "resend_domain" "example" {
   name = "mail.example.com"
 }
 
+resource "resend_domain_verification" "example" {
+  domain_id = resend_domain.example.id
+}
+
+# Enable Forge once the domain is verified.
 resource "resend_domain_forge" "example" {
-  domain_id          = resend_domain.example.id
+  domain_id          = resend_domain_verification.example.domain_id
   custom_return_path = "forge"
 }
 
-# Publish the Forge return-path record, then verify it.
+# Publish the Forge return-path record, then verify only the Forge records:
+# sending carries on over the current records meanwhile.
 output "forge_record" {
   value = resend_domain_forge.example.records["spf_cname"]
+}
+
+resource "resend_domain_verification" "forge" {
+  domain_id = resend_domain_forge.example.domain_id
+  scope     = ["forge"]
 }
 ```
 

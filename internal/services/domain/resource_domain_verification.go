@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -52,6 +53,47 @@ const (
 
 var waitForOptions = []string{waitSending, waitReceiving, waitTracking}
 
+// scopeOptions are the values of scope: the records a verify request can be
+// limited to.
+var scopeOptions = []string{resend.VerifyDomainScopeForge}
+
+// scopeDescription documents scope, for resend_domain_verify and (with more
+// on waiting and replacement) resend_domain_verification.
+const scopeDescription = "Limits the check to some of the domain's records. The only value is `forge`: " +
+	"Resend then checks only the Forge records (the Forge return-path `CNAME`, `spf_cname`, and a " +
+	"receiving domain's `receiving_mx`), and the other records keep their status, so sending is never " +
+	"interrupted. Resend recommends it whenever you verify a Forge record. Forge must be enabled on the " +
+	"domain (with `resend_domain_forge`), or Resend answers `forge_not_enabled`. When omitted, every " +
+	"record is checked."
+
+func scopeValidators() []validator.Set {
+	return []validator.Set{
+		setvalidator.SizeAtLeast(1),
+		setvalidator.ValueStringsAre(stringvalidator.OneOf(scopeOptions...)),
+	}
+}
+
+// verifyOptions converts scope to the SDK's verify options; a null scope
+// checks every record.
+func verifyOptions(ctx context.Context, scope types.Set) (*resend.VerifyDomainOptions, diag.Diagnostics) {
+	opts := &resend.VerifyDomainOptions{}
+	if scope.IsNull() || scope.IsUnknown() {
+		return opts, nil
+	}
+	var values []string
+	diags := scope.ElementsAs(ctx, &values, false)
+	slices.Sort(values)
+	opts.Scope = values
+	return opts, diags
+}
+
+// isForgeRecord reports whether a verify request with the forge scope checks
+// the record: the Forge return-path CNAME, and the receiving MX, which
+// enabling Forge moves (the API does not say whether it has moved).
+func isForgeRecord(r resend.Record) bool {
+	return (r.Record == resend.RecordTypeSPF && r.Type == "CNAME") || r.Record == "Receiving"
+}
+
 var (
 	_ resource.Resource              = (*domainVerificationResource)(nil)
 	_ resource.ResourceWithConfigure = (*domainVerificationResource)(nil)
@@ -69,6 +111,7 @@ type domainVerificationModel struct {
 	ID         types.String   `tfsdk:"id"`
 	DomainID   types.String   `tfsdk:"domain_id"`
 	WaitFor    types.Set      `tfsdk:"wait_for"`
+	Scope      types.Set      `tfsdk:"scope"`
 	Status     types.String   `tfsdk:"status"`
 	VerifiedAt types.String   `tfsdk:"verified_at"`
 	Timeouts   timeouts.Value `tfsdk:"timeouts"`
@@ -126,6 +169,16 @@ func (r *domainVerificationResource) Schema(ctx context.Context, _ resource.Sche
 				},
 				PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()},
 			},
+			"scope": schema.SetAttribute{
+				MarkdownDescription: scopeDescription + " With `forge`, the records `wait_for` covers that " +
+					"are not Forge records must already be verified (or pending), since the check leaves " +
+					"them as they are, and the domain's `status` must still become `verified`. Changing it " +
+					"forces a new verification.",
+				Optional:      true,
+				ElementType:   types.StringType,
+				Validators:    scopeValidators(),
+				PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()},
+			},
 			"status": schema.StringAttribute{
 				MarkdownDescription: "The domain's verification status as of the last refresh: `verified` " +
 					"once created, later possibly `not_started`, `pending`, `partially_verified`, " +
@@ -158,6 +211,8 @@ func (r *domainVerificationResource) Create(ctx context.Context, req resource.Cr
 	resp.Diagnostics.Append(diags...)
 	var waitFor []string
 	resp.Diagnostics.Append(plan.WaitFor.ElementsAs(ctx, &waitFor, false)...)
+	opts, diags := verifyOptions(ctx, plan.Scope)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -196,12 +251,22 @@ func (r *domainVerificationResource) Create(ctx context.Context, req resource.Cr
 				strings.Join(missing, " and "), d.Name, strings.Join(missing, " or ")))
 		return
 	}
+	if len(opts.Scope) > 0 {
+		if stuck := recordsOutsideScope(d.Records, waitFor); len(stuck) > 0 {
+			resp.Diagnostics.AddAttributeError(path.Root("scope"), "Records outside the scope are not verified",
+				fmt.Sprintf("scope = [\"forge\"] checks only the Forge records, but wait_for also covers these "+
+					"records of domain %s, which are not verified and which a Forge-only check leaves as they are:"+
+					"\n\n%s\n\nRemove scope to verify every record, or remove their capability from wait_for.",
+					d.Name, strings.Join(stuck, "\n")))
+			return
+		}
+	}
 
 	// Resend may check the records only when asked to, and a resolver that
 	// looked them up before they were published can cache the miss for a
 	// while. So verification is requested again every reverifyInterval, and
 	// a failed status is not final until the timeout.
-	if _, err := r.client.SDK.Domains.VerifyWithContext(ctx, url.PathEscape(id)); err != nil {
+	if _, err := r.client.SDK.Domains.VerifyWithOptions(ctx, url.PathEscape(id), opts); err != nil {
 		if ctx.Err() != nil {
 			stopped(nil)
 			return
@@ -237,7 +302,7 @@ func (r *domainVerificationResource) Create(ctx context.Context, req resource.Cr
 			// an error here is logged and the request is retried at the
 			// next interval. The verify POST has no Idempotency-Key, so the
 			// transport does not retry a 5xx or network error on it.
-			if _, err := r.client.SDK.Domains.VerifyWithContext(ctx, url.PathEscape(id)); err != nil {
+			if _, err := r.client.SDK.Domains.VerifyWithOptions(ctx, url.PathEscape(id), opts); err != nil {
 				if ctx.Err() != nil {
 					stopped(last)
 					return
@@ -336,6 +401,24 @@ func capabilitiesWithoutRecords(records []resend.Record, waitFor []string) []str
 		}
 	}
 	return missing
+}
+
+// recordsOutsideScope lists, one "key: name type value (status)" per line by
+// key, the records of the capabilities in waitFor that a forge-scoped verify
+// does not check and that are neither verified nor pending, so would never
+// become verified.
+func recordsOutsideScope(records []resend.Record, waitFor []string) []string {
+	keyed := KeyRecords(records)
+	var lines []string
+	for _, k := range slices.Sorted(maps.Keys(keyed)) {
+		rec := keyed[k]
+		if isForgeRecord(rec) || !slices.Contains(waitFor, recordCapability(rec)) ||
+			rec.Status == resend.DomainRecordStatusVerified || rec.Status == resend.DomainRecordStatusPending {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("  %s: %s %s %s (%s)", k, rec.Name, rec.Type, rec.Value, rec.Status))
+	}
+	return lines
 }
 
 // unverifiedRecordsDetail lists the domain's records that are not verified,

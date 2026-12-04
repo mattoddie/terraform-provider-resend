@@ -24,6 +24,14 @@ Creating the resource asks Resend to verify the domain, reads it every 10 second
 
 Add your DNS record resources to `depends_on` so verification starts once they exist. The [domain onboarding guide](../guides/domain-onboarding-cloudflare) shows the whole flow.
 
+## Verifying Forge records
+
+After enabling Forge with `resend_domain_forge`, verify with `scope = ["forge"]`, as [Resend recommends](https://resend.com/docs/api-reference/domains/verify-domain): each request then checks only the Forge return-path `CNAME` (`spf_cname`) and a receiving domain's `receiving_mx`, and every other record keeps its status, so sending is never interrupted. The wait ends on the same condition as without it: the domain's `status` and every record `wait_for` covers are `verified`. For a receive-only domain, set `wait_for = ["receiving"]`.
+
+Because the other records are not checked, the domain should already be verified. If a record `wait_for` covers is neither verified nor pending, creating the resource fails before requesting verification, listing those records; remove `scope` to verify every record instead.
+
+{{ tffile "examples/resources/resend_domain_forge/resource.tf" }}
+
 ## Failures and retries
 
 Verification fails when the `create` timeout (30 minutes by default) runs out, or on an API error from the first verify request or from reading the domain. An error on a later verify request only logs a warning. On a timeout, the error lists each unverified record as `key: name type value (status)`:

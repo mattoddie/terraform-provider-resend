@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"regexp"
@@ -66,24 +68,57 @@ func registerDomains(s *Server) {
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{"object": "domain", "id": id, "deleted": true})
 	})
-	s.Handle(http.MethodPost, "/domains/{id}/verify", func(w http.ResponseWriter, r *http.Request, s *Server) {
-		c := s.Collection(DomainsCollection)
-		id := r.PathValue("id")
-		d, ok := c.Get(id)
-		if !ok {
-			domainNotFound(w)
-			return
-		}
-		calls, _ := d["verify_calls"].(int)
-		calls++
-		d["verify_calls"] = calls
-		d["verify_fails"] = calls < s.verifySucceedsOn(d["name"].(string))
-		d["status"] = "pending"
-		c.Put(id, d)
-		WriteJSON(w, http.StatusOK, map[string]any{"object": "domain", "id": id})
-	})
+	s.Handle(http.MethodPost, "/domains/{id}/verify", verifyDomain)
 	s.Handle(http.MethodPost, "/domains/{id}/forge", enableForge)
 	registerDomainClaims(s)
+}
+
+// verifyDomain serves POST /domains/{id}/verify. The body is optional (the
+// SDK sends none without a scope). Without a scope, the domain and every
+// record go pending. With scope ["forge"], only the Forge records (see
+// enableForge) go pending and the domain's status is kept, as Resend
+// documents; Forge must be enabled, or it answers 409 forge_not_enabled. An
+// unknown scope is a 422 and an empty one checks everything (both assumed;
+// the docs list only "forge").
+func verifyDomain(w http.ResponseWriter, r *http.Request, s *Server) {
+	c := s.Collection(DomainsCollection)
+	id := r.PathValue("id")
+	d, ok := c.Get(id)
+	if !ok {
+		domainNotFound(w)
+		return
+	}
+	var b struct {
+		Scope []string `json:"scope"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil && !errors.Is(err, io.EOF) {
+		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Invalid JSON body.")
+		return
+	}
+	for _, sc := range b.Scope {
+		if sc != "forge" {
+			WriteError(w, http.StatusUnprocessableEntity, "validation_error",
+				"The `scope` field must contain only `forge`.")
+			return
+		}
+	}
+	forgeOnly := len(b.Scope) > 0
+	if forgeOnly && !forgeEnabled(d) {
+		WriteError(w, http.StatusConflict, "forge_not_enabled", "Forge is not enabled on this domain.")
+		return
+	}
+	calls, _ := d["verify_calls"].(int)
+	calls++
+	d["verify_calls"] = calls
+	d["verify_fails"] = calls < s.verifySucceedsOn(d["name"].(string))
+	if !forgeOnly {
+		d["status"] = "pending"
+	}
+	if forgeEnabled(d) {
+		d["forge_status"] = "pending"
+	}
+	c.Put(id, d)
+	WriteJSON(w, http.StatusOK, map[string]any{"object": "domain", "id": id})
 }
 
 func createDomain(w http.ResponseWriter, r *http.Request, s *Server) {
@@ -161,10 +196,15 @@ func getDomain(w http.ResponseWriter, r *http.Request, s *Server) {
 		return
 	}
 	resp := domainView(d, s.trackingCAA())
-	if d["status"] == "pending" && !s.verificationStalled(d["name"].(string)) {
-		d["status"] = "verified"
+	if !s.verificationStalled(d["name"].(string)) {
+		outcome := "verified"
 		if d["verify_fails"] == true {
-			d["status"] = "failed"
+			outcome = "failed"
+		}
+		for _, k := range []string{"status", "forge_status"} {
+			if d[k] == "pending" {
+				d[k] = outcome
+			}
 		}
 		c.Put(id, d)
 	}
@@ -298,7 +338,13 @@ func domainRecords(d map[string]any, trackingCAA bool) []any {
 		)
 	}
 	if caps["receiving"] == "enabled" {
-		out = append(out, rec("Receiving", d["name"].(string), "MX", "inbound-smtp."+region+".amazonaws.com", 10))
+		if forgeEnabled(d) {
+			mx := rec("Receiving", d["name"].(string), "MX", "inbound."+region+".resend-dns.com", 10)
+			mx["status"] = d["forge_status"]
+			out = append(out, mx)
+		} else {
+			out = append(out, rec("Receiving", d["name"].(string), "MX", "inbound-smtp."+region+".amazonaws.com", 10))
+		}
 	}
 	if ts := d["tracking_subdomain"].(string); ts != "" {
 		out = append(out, rec("Tracking", ts, "CNAME", "links1.resend-dns.com", 0))
@@ -310,7 +356,9 @@ func domainRecords(d map[string]any, trackingCAA bool) []any {
 		}
 	}
 	if fp, _ := d["forge_return_path"].(string); fp != "" && caps["sending"] == "enabled" {
-		out = append(out, rec("SPF", fp, "CNAME", "forge."+region+".resend-dns.com", 0))
+		cname := rec("SPF", fp, "CNAME", "forge."+region+".resend-dns.com", 0)
+		cname["status"] = d["forge_status"]
+		out = append(out, cname)
 	}
 	omit, _ := d["omit_records"].([]any)
 	return slices.DeleteFunc(out, func(r any) bool {
@@ -384,6 +432,11 @@ var forgeLabel = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // differ from the current return path (return_path_unavailable). Repeat calls
 // return the current state and ignore the body, as the API does. Forge
 // cannot be disabled.
+//
+// The Forge records are that CNAME and, on a receiving domain, the Receiving
+// MX, which gets a new value. Both are new records, so they start
+// not_started and have their own status ("forge_status"), which a verify
+// request moves as it does the domain's; the domain's status is kept.
 func enableForge(w http.ResponseWriter, r *http.Request, s *Server) {
 	c := s.Collection(DomainsCollection)
 	id := r.PathValue("id")
@@ -418,8 +471,15 @@ func enableForge(w http.ResponseWriter, r *http.Request, s *Server) {
 		return
 	}
 	d["forge_return_path"] = label
+	d["forge_status"] = "not_started"
 	c.Put(id, d)
 	WriteJSON(w, http.StatusOK, domainView(d, s.trackingCAA()))
+}
+
+// forgeEnabled reports whether Forge was enabled on the stored domain.
+func forgeEnabled(d map[string]any) bool {
+	fp, _ := d["forge_return_path"].(string)
+	return fp != ""
 }
 
 // DomainClaimsCollection holds domain claims, keyed by placeholder domain ID.

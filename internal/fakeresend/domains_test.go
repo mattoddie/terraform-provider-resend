@@ -288,6 +288,51 @@ func TestDomains_EnableForge(t *testing.T) {
 	}
 }
 
+func TestDomains_VerifyForgeScope(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"example.com","capabilities":{"sending":"enabled","receiving":"enabled"}}`)
+	id := d["id"].(string)
+	statuses := func() (domain string, byKind map[string]any) {
+		_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+		byKind = map[string]any{}
+		for _, r := range got["records"].([]any) {
+			rec := r.(map[string]any)
+			byKind[rec["record"].(string)+"/"+rec["type"].(string)] = rec["status"]
+		}
+		return got["status"].(string), byKind
+	}
+
+	if resp, body := do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, `{"scope":["forge"]}`); resp.StatusCode != http.StatusConflict || body["name"] != "forge_not_enabled" {
+		t.Errorf("forge scope without Forge: %d %v, want 409 forge_not_enabled", resp.StatusCode, body)
+	}
+	if resp, body := do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, `{"scope":["dkim"]}`); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("unknown scope: %d %v, want 422", resp.StatusCode, body)
+	}
+
+	// Verify everything, then enable Forge: its records are new.
+	do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, "")
+	statuses()
+	do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{}`)
+	status, recs := statuses()
+	if status != "verified" || recs["SPF/CNAME"] != "not_started" || recs["Receiving/MX"] != "not_started" || recs["DKIM/TXT"] != "verified" {
+		t.Errorf("after enabling Forge: status %s, records %v", status, recs)
+	}
+
+	// The Forge scope checks only the Forge records.
+	if resp, body := do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, `{"scope":["forge"]}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("forge scope: %d %v", resp.StatusCode, body)
+	}
+	status, recs = statuses()
+	if status != "verified" || recs["SPF/CNAME"] != "pending" || recs["Receiving/MX"] != "pending" || recs["SPF/TXT"] != "verified" {
+		t.Errorf("first GET after a forge-scoped verify: status %s, records %v", status, recs)
+	}
+	status, recs = statuses()
+	if status != "verified" || recs["SPF/CNAME"] != "verified" || recs["Receiving/MX"] != "verified" {
+		t.Errorf("second GET after a forge-scoped verify: status %s, records %v", status, recs)
+	}
+}
+
 func TestDomains_Claim(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
