@@ -1,5 +1,6 @@
 // Package suppression implements the resend_suppression resource, data source
-// and list resource, and the resend_suppressions data source.
+// and list resource, the resend_suppressions data source, and the
+// resend_suppression_batch_add and resend_suppression_batch_remove actions.
 package suppression
 
 import (
