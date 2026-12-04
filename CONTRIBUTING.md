@@ -84,7 +84,7 @@ You need Go (per `go.mod`; dev tools run with `go tool`) and Terraform 1.14+ on 
 
 `make build`, `test`, `lint`, `fmt`, `docs` and `testacc` (against the fake) do what they say. `make validate-examples` runs `terraform fmt -check` and `terraform validate` on every scenario against a local build; `make testacc-real` and `make sweep` use the real API (below). For one test: `TF_ACC=1 go test ./internal/services/topic/ -run 'TestAccTopic_' -count=1`.
 
-Acceptance tests use the in-process fake unless `RESEND_ACC_REAL=1` is set, even when `RESEND_API_KEY` is exported; against the fake the harness ignores your key and base URL.
+Acceptance tests use the in-process fake unless `RESEND_ACC_REAL=1` is set, even when `RESEND_API_KEY` is exported; against the fake the harness ignores your key, base URL, `RESEND_REQUESTS_PER_SECOND` and `RESEND_MAX_RETRIES`.
 
 With OpenTofu: `TF_ACC_TERRAFORM_PATH=$(command -v tofu) TF_ACC_PROVIDER_HOST=registry.opentofu.org make testacc` (without the host, OpenTofu rejects the provider address).
 

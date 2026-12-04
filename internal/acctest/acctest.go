@@ -35,10 +35,14 @@ import (
 // sweepers can tell test leftovers from real objects.
 const NamePrefix = "tfacc-"
 
-// fakeRequestsPerSecond is the rate limit against the fake unless
-// RESEND_REQUESTS_PER_SECOND is set; the real default (10) would only slow
-// the suite.
+// fakeRequestsPerSecond is the rate limit against the fake unless the
+// package's fake setup sets RESEND_REQUESTS_PER_SECOND; the real default (10)
+// would only slow the suite.
 const fakeRequestsPerSecond = "1000"
+
+// fakeClearedEnv are the provider's environment variables, cleared before
+// tests against the fake.
+var fakeClearedEnv = []string{"RESEND_API_KEY", "RESEND_BASE_URL", "RESEND_REQUESTS_PER_SECOND", "RESEND_MAX_RETRIES"}
 
 // RealEnv is the environment variable that, set to "1", runs the tests
 // against the real API with RESEND_API_KEY. Anything else uses the fake.
@@ -88,7 +92,9 @@ func prepare(setup func()) {
 	if !usingFake {
 		return
 	}
-	for _, k := range []string{"RESEND_API_KEY", "RESEND_BASE_URL"} {
+	// Every provider setting from the environment is cleared, so a value
+	// exported for the real API cannot change how the fake tests behave.
+	for _, k := range fakeClearedEnv {
 		if err := os.Unsetenv(k); err != nil {
 			panic("acctest: unsetting " + k + ": " + err.Error())
 		}

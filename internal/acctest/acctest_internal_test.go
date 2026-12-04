@@ -13,10 +13,13 @@ func TestPrepare(t *testing.T) {
 	fake = nil
 
 	// An exported key alone must not select the real API, and against the
-	// fake the key and base URL are cleared until the fake sets them.
+	// fake the key, base URL and other provider settings are cleared until the
+	// fake sets them.
 	t.Setenv(RealEnv, "")
 	t.Setenv("RESEND_API_KEY", "re_real")
 	t.Setenv("RESEND_BASE_URL", "https://api.resend.com/")
+	t.Setenv("RESEND_REQUESTS_PER_SECOND", "2")
+	t.Setenv("RESEND_MAX_RETRIES", "0")
 	ran := false
 	prepare(func() { ran = true })
 	if !usingFake || !ran {
@@ -25,7 +28,7 @@ func TestPrepare(t *testing.T) {
 	if fake != nil {
 		t.Error("prepare started the fake; it must start on first use, so runs without TF_ACC never start it")
 	}
-	for _, k := range []string{"RESEND_API_KEY", "RESEND_BASE_URL"} {
+	for _, k := range []string{"RESEND_API_KEY", "RESEND_BASE_URL", "RESEND_REQUESTS_PER_SECOND", "RESEND_MAX_RETRIES"} {
 		if v, ok := os.LookupEnv(k); ok {
 			t.Errorf("against the fake, prepare left %s = %q; want it unset", k, v)
 		}
