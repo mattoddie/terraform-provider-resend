@@ -226,6 +226,13 @@ func TestAccSuppressionBatchRemoveAction_ids(t *testing.T) {
 			"email": e, "origin": "bounce", "source_id": nil, "created_at": "now",
 		}))
 	}
+	// The version check can skip the test before CheckDestroy runs, so
+	// remove the seeded suppressions however the test ends.
+	t.Cleanup(func() {
+		for _, id := range ids {
+			acctest.Fake().Delete(fakeresend.SuppressionsCollection, id)
+		}
+	})
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
