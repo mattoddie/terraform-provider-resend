@@ -1,8 +1,8 @@
 // Package automation implements Resend automations, workflows of steps that
 // an event starts: the resend_automation resource, the resend_automation,
 // resend_automations and resend_automation_runs data sources, the
-// resend_automation list resource and the resend_automation_stop and
-// resend_automation_duplicate actions.
+// resend_automation list resource and the resend_automation_stop,
+// resend_automation_duplicate and resend_automation_run_cancel actions.
 package automation
 
 import (

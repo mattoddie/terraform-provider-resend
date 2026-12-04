@@ -23,7 +23,7 @@ Every type has a page in the [Registry documentation](https://registry.terraform
 | Topics | `resend_topic` | |
 | Contacts | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | import |
 | Broadcasts | `resend_broadcast` (drafts) | send, cancel, duplicate |
-| Events and automations | `resend_event`, `resend_automation` | send event, stop, duplicate |
+| Events and automations | `resend_event`, `resend_automation` | send event, stop, duplicate, cancel run |
 | Suppressions | `resend_suppression` | |
 | Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | |
 | Email | | send, batch send, reschedule, cancel |
