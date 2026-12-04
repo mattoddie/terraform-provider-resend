@@ -136,9 +136,21 @@ func TestAccDomain_update(t *testing.T) {
 				},
 			},
 			{
-				// Resend never removes a tracking subdomain.
-				Config:      domainConfig(name, ""),
-				ExpectError: regexp.MustCompile(`Tracking subdomain cannot be removed`),
+				// Resend never removes a tracking subdomain, so leaving it
+				// out of the configuration keeps the current value.
+				Config: domainConfig(name, `
+  open_tracking  = true
+  click_tracking = true
+  tls            = "enforced"
+  capabilities = {
+    sending   = "enabled"
+    receiving = "enabled"
+  }
+`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: empty},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("tracking_subdomain"), knownvalue.StringExact("links")),
+				},
 			},
 			{
 				// Everything else back to the defaults, set explicitly: false
@@ -230,6 +242,29 @@ func TestAccDomain_import(t *testing.T) {
 				ImportState:     true,
 				ImportStateKind: resource.ImportBlockWithID,
 				ImportStateId:   name,
+			},
+		},
+	})
+}
+
+// TestAccDomain_importTrackingSubdomain checks that a domain imported with a
+// tracking subdomain plans no change when the configuration leaves it out.
+func TestAccDomain_importTrackingSubdomain(t *testing.T) {
+	name := acctest.TestDomain(t)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_5_0)},
+		Steps: []resource.TestStep{
+			{
+				Config: domainConfig(name, `  tracking_subdomain = "links"`),
+			},
+			{
+				// An import block must plan a no-op.
+				Config:          domainConfig(name, ""),
+				ResourceName:    domainAddr,
+				ImportState:     true,
+				ImportStateKind: resource.ImportBlockWithID,
 			},
 		},
 	})

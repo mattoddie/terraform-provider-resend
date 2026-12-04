@@ -14,7 +14,7 @@ All notable changes to this provider are recorded here. The format follows [Keep
 
 ### Domains
 
-- Removing `tracking_subdomain` from a `resend_domain` is now a plan-time error, because Resend does not allow removing it once set. Change it to another subdomain, or destroy and recreate the domain.
+- Leaving `tracking_subdomain` out of a `resend_domain`'s configuration keeps the current value, instead of trying to clear it, which Resend does not allow. An imported domain with a tracking subdomain no longer plans a change. To drop it, recreate the domain.
 - The `resend_domain` and `resend_template` list resources stop reading pages once `limit` is reached.
 
 ### API keys
