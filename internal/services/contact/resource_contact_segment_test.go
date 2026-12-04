@@ -1,6 +1,7 @@
 package contact_test
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -148,6 +149,37 @@ func TestAccContactSegment_import(t *testing.T) {
 	})
 }
 
+// TestAccContactSegment_importBySpecialEmail checks that an import ID's
+// contact email is escaped in the lookup path.
+func TestAccContactSegment_importBySpecialEmail(t *testing.T) {
+	acctest.SkipIfReal(t, "uses addresses the real API may refuse")
+	for name, char := range specialLocalParts {
+		if char == "/" {
+			continue // Separates the import ID's parts.
+		}
+		t.Run(name, func(t *testing.T) {
+			email, segA, segB := acctest.RandomName(t)+char+"x@example.com", acctest.RandomName(t), acctest.RandomName(t)
+			resource.Test(t, resource.TestCase{
+				PreCheck:                 func() { acctest.PreCheck(t) },
+				ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: membershipConfig(email, segA, segB, "a")},
+					{
+						ResourceName:    membershipAddr,
+						ImportState:     true,
+						ImportStateKind: resource.ImportCommandWithID,
+						ImportStateIdFunc: func(s *terraform.State) (string, error) {
+							a := s.RootModule().Resources[membershipAddr].Primary.Attributes
+							return email + "/" + a["segment_id"], nil
+						},
+						ImportStateVerify: true,
+					},
+				},
+			})
+		})
+	}
+}
+
 func TestAccContactSegment_generateConfig(t *testing.T) {
 	email, segA, segB := testEmail(t), acctest.RandomName(t), acctest.RandomName(t)
 	resource.Test(t, resource.TestCase{
@@ -189,6 +221,45 @@ func TestAccContactSegment_disappears(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply:             []plancheck.PlanCheck{plancheck.ExpectResourceAction(membershipAddr, plancheck.ResourceActionCreate)},
 					PostApplyPostRefresh: emptyPlan,
+				},
+			},
+		},
+	})
+}
+
+// TestAccContactSegment_refusesExisting checks that creating a membership
+// that already exists fails with an import hint and leaves it in place.
+func TestAccContactSegment_refusesExisting(t *testing.T) {
+	acctest.SkipIfReal(t, "adds the membership behind Terraform's back through the fake")
+	email, segA, segB := testEmail(t), acctest.RandomName(t), acctest.RandomName(t)
+	base := contactConfig(email, "") + segmentConfig("a", segA) + segmentConfig("b", segB)
+	var mid string
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: base},
+			{
+				PreConfig: func() {
+					cid, sid := fakeContactID(t, email), fakeIDByName(t, fakeresend.SegmentsCollection, segA)
+					mid = fakeresend.MembershipID(cid, sid)
+					acctest.Fake().Collection(fakeresend.ContactSegmentsCollection).Put(mid, map[string]any{
+						"contact_id": cid, "segment_id": sid, "created_at": "2026-01-01 00:00:00+00",
+					})
+				},
+				Config:      membershipConfig(email, segA, segB, "a"),
+				ExpectError: regexp.MustCompile(`(?s)already\s+in\s+segment.*terraform\s+import\s+resend_contact_segment`),
+			},
+			{
+				// Nothing was adopted: the membership is still there.
+				Config: base,
+				ConfigStateChecks: []statecheck.StateCheck{
+					acctest.CheckFunc(func() error {
+						if _, ok := acctest.Fake().Collection(fakeresend.ContactSegmentsCollection).Get(mid); !ok {
+							return errors.New("the existing membership was removed")
+						}
+						return nil
+					}),
 				},
 			},
 		},
