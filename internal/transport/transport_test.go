@@ -125,6 +125,57 @@ func TestBucket_Throttles(t *testing.T) {
 	}
 }
 
+// admittedWithin counts how many of n back-to-back waits on b finish before
+// window has passed on the fake clock, advancing it by idle first.
+func admittedWithin(t *testing.T, rate float64, idle, window time.Duration, n int) int {
+	t.Helper()
+	clock := time.Unix(0, 0)
+	b := newBucket(rate, func() time.Time { return clock })
+	b.sleep = func(_ context.Context, d time.Duration) error {
+		clock = clock.Add(d)
+		return nil
+	}
+	if idle > 0 {
+		if err := b.wait(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		clock = clock.Add(idle)
+	}
+	start := clock
+	admitted := 0
+	for range n {
+		if err := b.wait(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if clock.Sub(start) < window {
+			admitted++
+		}
+	}
+	return admitted
+}
+
+// TestBucket_NoBurstOverRate checks that no one-second window, at start or
+// after an idle spell, admits more than the configured rate.
+func TestBucket_NoBurstOverRate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rate float64
+		idle time.Duration
+		want int
+	}{
+		{name: "10/s at start", rate: 10, want: 10},
+		{name: "10/s after idle", rate: 10, idle: time.Minute, want: 10},
+		{name: "2.5/s at start", rate: 2.5, want: 3}, // at 0, 0.4s and 0.8s
+		{name: "0.5/s at start", rate: 0.5, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := admittedWithin(t, tc.rate, tc.idle, time.Second, 30); got != tc.want {
+				t.Errorf("admitted %d requests in the first second, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRetry429_UsesRetryAfter(t *testing.T) {
 	s, srv := serve(t, status(429, "retry-after", "3"), ok())
 	rec := &recorder{}

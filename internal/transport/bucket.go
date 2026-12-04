@@ -9,6 +9,11 @@ import (
 
 // bucket is a token bucket shared by one transport's requests. Waiters
 // reserve a token up front, so they queue in order rather than stampeding.
+//
+// It holds at most one token, so requests are spaced at least 1/rate apart
+// and no one-second window sees more than rate of them, even at start or
+// after an idle spell. A larger burst would let through burst+rate requests
+// in a second: about 19 at the default 10 per second, over Resend's limit.
 type bucket struct {
 	mu     sync.Mutex
 	rate   float64 // tokens per second
@@ -19,14 +24,13 @@ type bucket struct {
 	sleep  func(ctx context.Context, d time.Duration) error
 }
 
-// newBucket returns a full bucket refilling at rate tokens per second with a
-// burst of max(1, ceil(rate)).
+// newBucket returns a bucket holding one token, refilling at rate tokens per
+// second up to one.
 func newBucket(rate float64, now func() time.Time) *bucket {
-	burst := math.Max(1, math.Ceil(rate))
 	return &bucket{
 		rate:   rate,
-		burst:  burst,
-		tokens: burst,
+		burst:  1,
+		tokens: 1,
 		last:   now(),
 		now:    now,
 		sleep:  sleepContext,

@@ -10,7 +10,7 @@ Resend's default limit is 10 requests per second per team ([Resend docs](https:/
 
 ## What the provider does
 
-**Pacing.** One token bucket per provider configuration, shared by all resources, data sources and actions, allows `requests_per_second` (default `10`) on average, with bursts of up to `max(1, ceil(requests_per_second))`. Waiting requests stop if Terraform is cancelled.
+**Pacing.** One token bucket per provider configuration, shared by all resources, data sources and actions, spaces requests evenly at `requests_per_second` (default `10`), so no second sees more than that, including the first second of a run. Waiting requests stop if Terraform is cancelled.
 
 **429 Too Many Requests.** The request was not processed, so it is retried for any HTTP method, up to `max_retries` times (default `5`). The wait comes from `Retry-After`, else `RateLimit-Reset`, else exponential backoff with jitter (from about 500 ms, doubling, capped at 30 seconds). If the server asks for more than 60 seconds, the provider reports the 429 at once instead of waiting.
 
