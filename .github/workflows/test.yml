@@ -1,0 +1,181 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CHECKPOINT_DISABLE: "1"
+  CGO_ENABLED: "0"
+
+jobs:
+  build-lint:
+    name: Build and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go build
+        run: go build ./...
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: golangci-lint
+        run: go tool golangci-lint run ./...
+      - name: govulncheck
+        run: go tool govulncheck ./...
+      - name: go mod tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: go test
+        run: go test ./... -count=1
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: latest
+          terraform_wrapper: false
+      - name: tfplugindocs generate
+        run: make docs
+      - name: docs/ matches the generator
+        run: |
+          git diff --exit-code docs/
+          untracked=$(git status --porcelain --untracked-files=all docs/)
+          if [ -n "$untracked" ]; then
+            echo "make docs created or changed files under docs/; run it and commit the result:"
+            echo "$untracked"
+            exit 1
+          fi
+      - name: tfplugindocs validate
+        run: go tool tfplugindocs validate --provider-name resend
+
+  examples:
+    name: Examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugin-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          # terraform validate -query needs Terraform 1.14 or later.
+          terraform_version: latest
+          terraform_wrapper: false
+      - name: Cache Terraform providers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+          key: terraform-plugins-${{ runner.os }}-${{ hashFiles('examples/scenarios/**/*.tf') }}
+          restore-keys: |
+            terraform-plugins-${{ runner.os }}-
+      - name: Validate examples
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          scripts/validate-examples.sh
+
+  acceptance-fake:
+    name: Acceptance (${{ matrix.name }}, fake API)
+    runs-on: ubuntu-latest
+    # Longer than go test's 60m timeout (make testacc), so a hang gives a
+    # goroutine dump rather than a cancelled job.
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: terraform 1.10
+            terraform: "1.10.*"
+          - name: terraform 1.14
+            terraform: "1.14.*"
+          - name: terraform latest
+            terraform: latest
+          - name: opentofu latest
+            opentofu: latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - if: matrix.terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false
+      # provider_acceptance_tests exports TF_ACC_TERRAFORM_PATH (tofu),
+      # TF_ACC_PROVIDER_HOST=registry.opentofu.org (without it OpenTofu
+      # rejects the provider address) and TF_ACC_PROVIDER_NAMESPACE=hashicorp.
+      - if: matrix.opentofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ matrix.opentofu }}
+          tofu_wrapper: false
+          provider_acceptance_tests: true
+          # Avoids GitHub API rate limits when resolving "latest".
+          github_token: ${{ github.token }}
+      - name: CLI version
+        run: |
+          if [ -n "${TF_ACC_TERRAFORM_PATH:-}" ]; then "$TF_ACC_TERRAFORM_PATH" version; else terraform version; fi
+      # No RESEND_API_KEY, so tests run against the in-process fake.
+      - name: Acceptance tests
+        run: make testacc

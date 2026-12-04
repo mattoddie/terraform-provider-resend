@@ -1,0 +1,106 @@
+// Package clients holds the API clients shared by every provider component.
+package clients
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/resend/resend-go/v4"
+
+	"github.com/mattoddie/terraform-provider-resend/internal/resendx"
+	"github.com/mattoddie/terraform-provider-resend/internal/transport"
+)
+
+// DefaultBaseURL is the Resend API's base URL.
+const DefaultBaseURL = "https://api.resend.com/"
+
+// ParseBaseURL checks raw is an absolute URL and adds a trailing slash, which
+// the SDK needs to resolve paths. The error is worded to follow the setting
+// name, as in "base_url " + err.Error().
+func ParseBaseURL(raw string) (*url.URL, error) {
+	base := raw
+	if !strings.HasSuffix(base, "/") {
+		base += "/"
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("must be an absolute URL such as %q, got %q", DefaultBaseURL, raw)
+	}
+	return u, nil
+}
+
+// Config holds the resolved settings New builds clients from.
+type Config struct {
+	APIKey string
+	// BaseURL is the absolute API base URL; a trailing slash is added.
+	BaseURL           string
+	RequestsPerSecond float64
+	MaxRetries        int64
+	UserAgent         string
+	// Logger receives one debug message per retry; nil discards them.
+	Logger func(ctx context.Context, msg string, fields map[string]any)
+}
+
+// New builds the SDK client on a rate-limiting, retrying transport, and X on
+// top of it. The provider and test sweepers both use it, so they behave alike.
+func New(cfg Config) (*Clients, error) {
+	if cfg.APIKey == "" {
+		return nil, fmt.Errorf("API key is empty")
+	}
+	u, err := ParseBaseURL(cfg.BaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("base URL %w", err)
+	}
+
+	// No http.Client Timeout: rate limiting and retries can exceed any fixed
+	// limit. Request contexts carry cancellation and deadlines.
+	httpClient := &http.Client{Transport: transport.New(http.DefaultTransport, transport.Options{
+		RequestsPerSecond: cfg.RequestsPerSecond,
+		MaxRetries:        int(cfg.MaxRetries),
+		Logger:            cfg.Logger,
+	})}
+	sdk := resend.NewCustomClient(httpClient, cfg.APIKey)
+	sdk.BaseURL = u
+	sdk.UserAgent = cfg.UserAgent
+	return &Clients{
+		SDK:               sdk,
+		X:                 resendx.New(sdk),
+		RequestsPerSecond: cfg.RequestsPerSecond,
+		MaxRetries:        cfg.MaxRetries,
+	}, nil
+}
+
+// Clients bundles the API clients built by the provider's Configure.
+type Clients struct {
+	// SDK is the official Resend Go client.
+	SDK *resend.Client
+
+	// RequestsPerSecond and MaxRetries are the transport's resolved settings.
+	RequestsPerSecond float64
+	MaxRetries        int64
+
+	// X covers API endpoints the SDK has no method for.
+	X *resendx.Client
+}
+
+// FromResource extracts Clients from the ProviderData passed to Configure. It
+// returns nil for nil data (Configure before the provider is configured), and
+// nil plus an error in diags for any other type.
+func FromResource(data any, diags *diag.Diagnostics) *Clients {
+	if data == nil {
+		return nil
+	}
+	c, ok := data.(*Clients)
+	if !ok {
+		diags.AddError(
+			"Unexpected provider data type",
+			fmt.Sprintf("Expected *clients.Clients, got %T. This is a bug in the provider; please report it.", data),
+		)
+		return nil
+	}
+	return c
+}

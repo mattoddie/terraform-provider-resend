@@ -1,0 +1,87 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Events & Automations"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/resend_automation/resource.tf" }}
+
+## Steps and connections
+
+Write both with `jsonencode`; they are always sent together.
+
+- `steps`: a JSON array, each step with a `key` (unique in the automation), a `type` and a `config` object.
+- `connections`: a JSON array of edges, each with `from` and `to` (step keys) and an optional `type`.
+
+When the values are known at plan time, the provider checks for 1 to 150 steps, a key and a known type on each step, and `from` and `to` on each connection. It rejects any other key on a step or connection, which Resend would silently drop (a typo such as `confg`). Resend checks the rest, including `config` contents such as whether a template exists, on create or update.
+
+Step order matters. These make no difference: connection order, key order and spacing, a connection `type` of `default` written or omitted, a step `config` omitted or empty, a top-level `config` key set to `null`, and anything else Resend returns on a step.
+
+If Resend reads an automation back differently in another way (for example a default filled into a `config`), the apply succeeds with a warning and keeps the configured value; the next plan shows an update. Add the value to the configuration to settle it.
+
+The `config` of each step type follows. The provider passes it through as it is; Resend documents it in its dashboard guide to automation steps.
+
+### trigger
+
+{{ tffile "examples/resources/resend_automation/step-trigger.tf" }}
+
+### send_email
+
+{{ tffile "examples/resources/resend_automation/step-send-email.tf" }}
+
+### delay
+
+{{ tffile "examples/resources/resend_automation/step-delay.tf" }}
+
+### wait_for_event
+
+{{ tffile "examples/resources/resend_automation/step-wait-for-event.tf" }}
+
+### condition
+
+{{ tffile "examples/resources/resend_automation/step-condition.tf" }}
+
+### contact_update
+
+{{ tffile "examples/resources/resend_automation/step-contact-update.tf" }}
+
+### contact_delete
+
+{{ tffile "examples/resources/resend_automation/step-contact-delete.tf" }}
+
+### add_to_segment
+
+{{ tffile "examples/resources/resend_automation/step-add-to-segment.tf" }}
+
+## Enabling and stopping
+
+`enabled` maps to Resend's status: `true` is `enabled`, `false` (default) `disabled`; changing only `enabled` updates only the status. The [`resend_automation_stop` action](../actions/automation_stop) stops an automation at once (Resend may also cancel runs in progress), but the next apply restores the configured `enabled`, so set `enabled = false` to keep it stopped. Watch runs with the [`resend_automation_runs` data source](../data-sources/automation_runs).
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/resend_automation/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/resend_automation/import-by-string-id.tf" }}
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+{{ codefile "shell" "examples/resources/resend_automation/import.sh" }}
+
+Automations are imported by ID (names are not unique). Imported `steps` and `connections` are compact JSON with sorted keys, as `jsonencode` writes them, so a configuration using `jsonencode` plans no change.

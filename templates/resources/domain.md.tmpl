@@ -1,0 +1,55 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Domains"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/resend_domain/resource.tf" }}
+
+## DNS records
+
+`records` holds the DNS records to publish, keyed by purpose, each with `name` (a host in your zone, published as returned), `type`, `value`, `ttl`, `priority` (`MX` only) and verification `status`.
+
+| Key | Present when | Record |
+|---|---|---|
+| `spf_mx` | sending is enabled | `MX` at the return path (`custom_return_path`, `send` by default), for bounces |
+| `spf_txt` | sending is enabled | `TXT` SPF record at the return path |
+| `dkim` | sending is enabled | `TXT` DKIM public key at `resend._domainkey` |
+| `dkim_1`, `dkim_2`, `dkim_3` | the domain uses legacy DKIM (imported domains only) | three DKIM `CNAME` records, replacing `dkim` |
+| `receiving_mx` | receiving is enabled | `MX` that routes the domain's incoming mail to Resend |
+| `tracking` | `tracking_subdomain` is set | `CNAME` for open and click tracking links |
+
+The keys follow from the configuration, not the API, so they are known at plan time, before the domain exists. That lets `for_each = resend_domain.example.records` create the DNS records in the same apply as the domain (a list, or keys from the API, would fail with "Invalid for_each argument"). Only the values wait for apply. Changing `capabilities` or `tracking_subdomain` plans the new keys the same way.
+
+Other records go to `extra_records`, so `records` never changes shape unexpectedly: `tracking_caa` (an advisory `CAA` record Resend may return with a tracking subdomain) and `<kind>_1`, `<kind>_2`, ... for record kinds this provider does not know yet. `extra_records` keys are known only after apply.
+
+Then wait for verification with `resend_domain_verification`. The [domain onboarding guide](../guides/domain-onboarding-cloudflare) shows the whole flow with Cloudflare DNS.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/resend_domain/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/resend_domain/import-by-string-id.tf" }}
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+{{ codefile "shell" "examples/resources/resend_domain/import.sh" }}
+
+`tls`, `custom_return_path` and `dns_provider` are not returned by the API and are null after import. Setting `tls` afterwards updates it in place; setting `custom_return_path` only records it in state, without replacing the domain.

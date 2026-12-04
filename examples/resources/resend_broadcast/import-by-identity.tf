@@ -1,0 +1,6 @@
+import {
+  to = resend_broadcast.december
+  identity = {
+    id = "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"
+  }
+}

@@ -1,0 +1,76 @@
+name: Bug report
+description: An error, crash, persistent diff or wrong value in state.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report security problems privately through the [advisory form](https://github.com/mattoddie/terraform-provider-resend/security/advisories/new) instead.
+
+        **Never paste an API key, signing secret or state file**; use placeholders such as `re_xxxxxxxx`.
+  - type: input
+    id: cli-version
+    attributes:
+      label: Terraform or OpenTofu version
+      description: The output of `terraform version` or `tofu version`.
+      placeholder: Terraform v1.14.0 on linux_amd64
+    validations:
+      required: true
+  - type: input
+    id: provider-version
+    attributes:
+      label: Provider version
+      description: From `terraform version` or `.terraform.lock.hcl`.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: resources
+    attributes:
+      label: Affected resources, data sources or actions
+      placeholder: resend_domain, resend_domain_verification
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Minimal configuration
+      description: The smallest configuration that shows the problem.
+      render: terraform
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands in order, and anything done outside Terraform in between (such as in the dashboard).
+      placeholder: |
+        1. terraform apply
+        2. terraform plan
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: The full error or unexpected plan.
+    validations:
+      required: true
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug output
+      description: |
+        Run the command with `TF_LOG_PROVIDER=DEBUG TF_LOG_PATH=terraform.log` and paste the relevant part. **Read it first and remove any secrets** and email addresses you do not want public.
+      render: shell
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Workarounds, or whether an earlier version worked.

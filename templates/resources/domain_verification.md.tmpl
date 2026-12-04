@@ -1,0 +1,43 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Domains"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/resend_domain_verification/resource.tf" }}
+
+## How verification works
+
+Creating the resource asks Resend to verify the domain, reads it every 10 seconds, and asks again every minute. It succeeds when the domain's `status` and every record of the capabilities in `wait_for` are `verified`. `wait_for` defaults to `["sending"]`; add `tracking` for the tracking `CNAME` or `receiving` for the receiving `MX`. It never waits for the advisory `tracking_caa` record in `resend_domain`'s `extra_records`.
+
+- It first checks the domain has records for everything in `wait_for` (`receiving` needs receiving enabled, `tracking` a `tracking_subdomain`), and fails without requesting verification if not.
+- Resend may check records only when asked, so the repeated requests find a record published late. A `failed` status along the way does not end the wait: an early check can fail and a later one succeed.
+- A resolver that looked a record up before it existed can report it missing for the zone's negative-caching time (the SOA minimum TTL; [1800 seconds by default on Cloudflare](https://developers.cloudflare.com/dns/manage-dns-records/reference/dns-record-types/#soa)).
+- Ctrl-C while it waits reports the verification as cancelled and, like a timeout, saves nothing.
+
+Add your DNS record resources to `depends_on` so verification starts once they exist. The [domain onboarding guide](../guides/domain-onboarding-cloudflare) shows the whole flow.
+
+## Failures and retries
+
+Verification fails when the `create` timeout (30 minutes by default) runs out, or on an API error from the first verify request or from reading the domain. An error on a later verify request only logs a warning. On a timeout, the error lists each unverified record as `key: name type value (status)`:
+
+```text
+Domain status: pending. These records are not verified:
+
+  spf_mx: send MX feedback-smtp.us-east-1.amazonses.com (pending)
+```
+
+A failed verification saves nothing to state. Fix the records, or set a longer `timeouts.create`, and apply again; verification starts over.
+
+Once created, the resource does not verify again; `status` is the domain's status at the last refresh. To verify again, replace it (`terraform apply -replace=resend_domain_verification.example`) or use the `resend_domain_verify` action, which asks Resend to check without waiting. Destroying it only removes it from state.
+
+{{ .SchemaMarkdown | trimspace }}
+
+This resource cannot be imported: create it to verify the domain.

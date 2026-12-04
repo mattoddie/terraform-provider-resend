@@ -1,0 +1,10 @@
+/terraform-provider-resend
+/dist/
+*.test
+*.out
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+.env

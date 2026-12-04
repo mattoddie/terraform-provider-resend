@@ -1,0 +1,38 @@
+name: Feature request
+description: A new resource, data source, action or attribute, or a change in behaviour.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a new resource or large change, agree the design here before writing code ([CONTRIBUTING.md](https://github.com/mattoddie/terraform-provider-resend/blob/main/CONTRIBUTING.md#proposing-a-change)).
+  - type: input
+    id: api
+    attributes:
+      label: Resend API endpoint or documentation
+      description: The endpoint and its [API reference](https://resend.com/docs/api-reference) page.
+      placeholder: "POST /domains/{id}/verify, https://resend.com/docs/api-reference/domains/verify-domain"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed resource, data source, action or attribute
+      description: Names, arguments and behaviour; a configuration sketch helps.
+      render: terraform
+    validations:
+      required: true
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What you are trying to do, and how you do it today.
+    validations:
+      required: true
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to implement it?
+      options:
+        - "No"
+        - "Yes, once the design is agreed"

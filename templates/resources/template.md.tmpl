@@ -1,0 +1,63 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Templates"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/resend_template/resource.tf" }}
+
+## Publishing
+
+Only a template's published version is used to send. With the default `publish = true`, the provider saves and then publishes in the same apply. If publishing fails after saving, the apply fails and:
+
+- after an update, the changes stay saved (`has_unpublished_versions = true`) and the next apply only publishes;
+- after a create, the template is tainted and the next apply replaces it.
+
+Terraform reads the latest saved content, published or not, so a dashboard edit is drift. The next plan shows an update that publishes (with `status`, `has_unpublished_versions`, `published_at` and `current_version_id` known after apply) and reverts the edit: configured attributes go back to their values, and dashboard values for `alias`, `from`, `subject`, `reply_to` or `variables` that the configuration leaves out are cleared. The exception is unset `text`, which Resend generates from `html`: the provider keeps the template's text, dashboard edits included, until `html` changes.
+
+With `publish = false` the provider only saves drafts: a new template stays `draft`, and `has_unpublished_versions` is `true` after changes. Publish with the [`resend_template_publish` action](../actions/template_publish), in the dashboard, or by setting `publish = true`.
+
+## Variables
+
+Declare every variable used in `html` (written `{{"{{{NAME}}}"}}`) in `variables`, with `key`, `type` and an optional `fallback_value`. The fallback is validated against `type`: a string for `string`, a number for `number`, a bool for `boolean`, an object or map for `object`, a list or tuple for `list`.
+
+A map or list fallback reads back unchanged while the template is unchanged at Resend. After import it comes back as an object or tuple, so a configuration using `tomap(...)` or `tolist(...)` shows a one-time update that resends the same values.
+
+A module variable typed `list(object({ key = string, type = string, fallback_value = any }))` converts every `fallback_value` to one common type, breaking mixed types. Declare it as `any`, or pass the variables separately.
+
+## Removing attributes
+
+Removing `alias`, `from`, `subject`, `reply_to` or `variables` clears it at Resend in place. Removing `text` leaves the text as it is, since Resend generates it from `html`.
+
+## Replacing a template
+
+Changes never replace a template, but a replacement (`-replace`, or a taint after a failed create) reuses the `alias`. With `create_before_destroy = true`, Resend rejects the new template with a 409 conflict because the old one still holds the alias; keep the default order or change the alias.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/resend_template/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/resend_template/import-by-string-id.tf" }}
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+{{ codefile "shell" "examples/resources/resend_template/import.sh" }}
+
+Templates are imported by ID or alias. `publish` is not returned by the API and is `true` after import; with `publish = false` configured, the plan shows an in-place update that changes nothing at Resend.

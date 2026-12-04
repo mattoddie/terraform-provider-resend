@@ -1,0 +1,52 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Broadcasts"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/resources/resend_broadcast/resource.tf" }}
+
+## Drafts, sending and changes
+
+The resource manages the draft only, so `terraform apply` never sends. Send or schedule it with the [`resend_broadcast_send` action](../actions/broadcast_send) or in the dashboard.
+
+Resend allows changes only while `status` is `draft`. Once a broadcast is sent or scheduled:
+
+- the new `status` appears on refresh, and an unchanged configuration plans nothing;
+- planning a change fails with `Broadcast <id> has status <status>; only drafts can be changed.` To send similar content, copy it with the [`resend_broadcast_duplicate` action](../actions/broadcast_duplicate) and import the copy, or create a new `resend_broadcast`;
+- destroying it only removes it from state, with a warning, as Resend deletes drafts only; remove it in the dashboard.
+
+The [`resend_broadcast_cancel` action](../actions/broadcast_cancel) cancels a scheduled broadcast; Resend then returns it to a draft, so check its `status` afterwards.
+
+## Removing attributes
+
+Removing `name`, `reply_to`, `preview_text`, `html`, `text` or `topic_id` clears it at Resend in place.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{ tffile "examples/resources/resend_broadcast/import-by-identity.tf" }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile "examples/resources/resend_broadcast/import-by-string-id.tf" }}
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+{{ codefile "shell" "examples/resources/resend_broadcast/import.sh" }}
+
+Broadcasts are imported by ID (names are not unique). A sent broadcast can be imported too, and cannot then be changed.

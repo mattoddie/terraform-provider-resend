@@ -1,0 +1,316 @@
+package fakeresend
+
+import (
+	"net/http"
+	"testing"
+)
+
+// recordKinds returns "record/type" for each record in a domain response.
+func recordKinds(t *testing.T, d map[string]any) []string {
+	t.Helper()
+	recs, ok := d["records"].([]any)
+	if !ok {
+		t.Fatalf("no records array in %v", d)
+	}
+	out := make([]string, 0, len(recs))
+	for _, r := range recs {
+		m := r.(map[string]any)
+		out = append(out, m["record"].(string)+"/"+m["type"].(string))
+	}
+	return out
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestDomains_CreateLowercasesAndReturnsSendingRecords(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+
+	resp, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"Mail.Example.COM","custom_return_path":"outbound"}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("create: %d %v", resp.StatusCode, d)
+	}
+	if d["name"] != "mail.example.com" || d["status"] != "not_started" || d["region"] != "us-east-1" {
+		t.Errorf("create response = %v", d)
+	}
+	if d["dnsProvider"] == nil {
+		t.Errorf("create response should carry dnsProvider: %v", d)
+	}
+	if got, want := recordKinds(t, d), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT"}; !equalStrings(got, want) {
+		t.Errorf("records = %v, want %v", got, want)
+	}
+	recs := d["records"].([]any)
+	if spf := recs[0].(map[string]any); spf["name"] != "outbound" || spf["priority"] != float64(10) || spf["ttl"] != "Auto" {
+		t.Errorf("SPF MX record = %v, want name outbound, priority 10, ttl Auto", spf)
+	}
+	if dkim := recs[2].(map[string]any); dkim["name"] != "resend._domainkey" {
+		t.Errorf("DKIM record = %v", dkim)
+	}
+	if _, ok := recs[1].(map[string]any)["priority"]; ok {
+		t.Error("TXT records have no priority")
+	}
+
+	_, got := do(t, s, http.MethodGet, "domains/"+d["id"].(string), nil, "")
+	for _, k := range []string{"tls", "custom_return_path", "dnsProvider"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("GET must not return %q (the API does not): %v", k, got)
+		}
+	}
+	if got["object"] != "domain" {
+		t.Errorf("GET object = %v", got["object"])
+	}
+}
+
+func TestDomains_RecordsFollowCapabilitiesAndTracking(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+
+	_, d := do(t, s, http.MethodPost, "domains", nil,
+		`{"name":"example.com","tracking_subdomain":"links","capabilities":{"sending":"enabled","receiving":"enabled"}}`)
+	if got, want := recordKinds(t, d), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT", "Receiving/MX", "Tracking/CNAME"}; !equalStrings(got, want) {
+		t.Fatalf("records = %v, want %v", got, want)
+	}
+	id := d["id"].(string)
+
+	resp, _ := do(t, s, http.MethodPatch, "domains/"+id, nil,
+		`{"capabilities":{"sending":"enabled","receiving":"disabled"},"tracking_subdomain":"","open_tracking":true}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch: %d", resp.StatusCode)
+	}
+	_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+	if kinds, want := recordKinds(t, got), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT"}; !equalStrings(kinds, want) {
+		t.Errorf("after disabling receiving and clearing tracking: records = %v, want %v", kinds, want)
+	}
+	if _, ok := got["tracking_subdomain"]; ok || got["open_tracking"] != true {
+		t.Errorf("after patch: %v", got)
+	}
+	if c := got["capabilities"].(map[string]any); c["receiving"] != "disabled" {
+		t.Errorf("capabilities = %v", c)
+	}
+
+	resp, body := do(t, s, http.MethodPatch, "domains/"+id, nil, `{"capabilities":{"sending":"disabled","receiving":"disabled"}}`)
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("disabling everything: %d %v, want 422", resp.StatusCode, body)
+	}
+}
+
+func TestDomains_VerifyFlipsPendingOnNextGet(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"example.com"}`)
+	id := d["id"].(string)
+
+	if resp, _ := do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, ""); resp.StatusCode != http.StatusOK {
+		t.Fatalf("verify: %d", resp.StatusCode)
+	}
+	for i, want := range []string{"pending", "verified", "verified"} {
+		_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+		if got["status"] != want {
+			t.Errorf("GET %d: status %v, want %s", i+1, got["status"], want)
+		}
+		if rec := got["records"].([]any)[0].(map[string]any); rec["status"] != want {
+			t.Errorf("GET %d: record status %v, want %s", i+1, rec["status"], want)
+		}
+	}
+}
+
+func TestDomains_ListAndDelete(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"example.com","region":"eu-west-1"}`)
+	id := d["id"].(string)
+
+	_, page := do(t, s, http.MethodGet, "domains", nil, "")
+	items := page["data"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("list = %v", page)
+	}
+	item := items[0].(map[string]any)
+	if item["region"] != "eu-west-1" || item["records"] != nil || item["capabilities"] == nil {
+		t.Errorf("list item = %v, want region and capabilities but no records", item)
+	}
+
+	resp, body := do(t, s, http.MethodDelete, "domains/"+id, nil, "")
+	if resp.StatusCode != http.StatusOK || body["deleted"] != true {
+		t.Errorf("delete: %d %v", resp.StatusCode, body)
+	}
+	for _, m := range []string{http.MethodGet, http.MethodDelete, http.MethodPatch} {
+		if resp, _ := do(t, s, m, "domains/"+id, nil, "{}"); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s after delete: %d, want 404", m, resp.StatusCode)
+		}
+	}
+}
+
+func TestDomains_CreateValidates(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	for _, body := range []string{
+		`{}`,
+		`{"name":"example.com","region":"mars-1"}`,
+		`{"name":"example.com","capabilities":{"sending":"disabled","receiving":"disabled"}}`,
+		`{"name":"example.com","tls":"sometimes"}`,
+	} {
+		if resp, got := do(t, s, http.MethodPost, "domains", nil, body); resp.StatusCode != http.StatusUnprocessableEntity || got["name"] != "validation_error" {
+			t.Errorf("%s: %d %v, want 422 validation_error", body, resp.StatusCode, got)
+		}
+	}
+}
+
+func TestDomains_TrackingCAAAndOmittedRecords(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.EmitTrackingCAA(true)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"example.com","tracking_subdomain":"links"}`)
+	if got, want := recordKinds(t, d), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT", "Tracking/CNAME", "TrackingCAA/CAA"}; !equalStrings(got, want) {
+		t.Fatalf("with EmitTrackingCAA: records = %v, want %v", got, want)
+	}
+	if caa := d["records"].([]any)[4].(map[string]any); caa["status"] != "pending" {
+		t.Errorf("TrackingCAA status = %v, want pending (advisory)", caa["status"])
+	}
+	id := d["id"].(string)
+	s.EmitTrackingCAA(false)
+	if !s.OmitDomainRecords(id, "DKIM") || s.OmitDomainRecords("missing", "DKIM") {
+		t.Fatal("OmitDomainRecords should report whether the domain exists")
+	}
+	_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+	if kinds, want := recordKinds(t, got), []string{"SPF/MX", "SPF/TXT", "Tracking/CNAME"}; !equalStrings(kinds, want) {
+		t.Errorf("after OmitDomainRecords(DKIM): records = %v, want %v", kinds, want)
+	}
+}
+
+func TestDomains_OmitDomainTracking(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"example.com","open_tracking":true}`)
+	id := d["id"].(string)
+	if !s.OmitDomainTracking(id) || s.OmitDomainTracking("missing") {
+		t.Fatal("OmitDomainTracking should report whether the domain exists")
+	}
+	_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+	for _, k := range []string{"open_tracking", "click_tracking"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("GET returned %s after OmitDomainTracking: %v", k, got)
+		}
+	}
+	if got["status"] == nil || got["records"] == nil {
+		t.Errorf("GET = %v, want the rest of the domain", got)
+	}
+	_, list := do(t, s, http.MethodGet, "domains", nil, "")
+	item := list["data"].([]any)[0].(map[string]any)
+	for _, k := range []string{"open_tracking", "click_tracking"} {
+		if _, ok := item[k]; ok {
+			t.Errorf("list item has %s after OmitDomainTracking: %v", k, item)
+		}
+	}
+}
+
+func TestDomains_StallDomainVerificationKeepsPending(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.StallDomainVerification("Stalled.Example.com")
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"stalled.example.com"}`)
+	id := d["id"].(string)
+	do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, "")
+	for i := range 3 {
+		_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+		if got["status"] != "pending" {
+			t.Errorf("GET %d: status %v, want pending", i+1, got["status"])
+		}
+	}
+}
+
+func TestDomains_FailDomainVerificationUntil(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.FailDomainVerificationUntil("Slow.Example.com", 3)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"slow.example.com"}`)
+	id := d["id"].(string)
+	// Each verify request is checked once: pending on the next GET, then the
+	// outcome. Only the third verify request finds the records.
+	for call, want := range []string{"failed", "failed", "verified"} {
+		do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, "")
+		for i, status := range []string{"pending", want, want} {
+			_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+			if got["status"] != status {
+				t.Errorf("verify %d, GET %d: status %v, want %s", call+1, i+1, got["status"], status)
+			}
+			if rec := got["records"].([]any)[0].(map[string]any); rec["status"] != status {
+				t.Errorf("verify %d, GET %d: record status %v, want %s", call+1, i+1, rec["status"], status)
+			}
+		}
+	}
+}
+
+func TestDomains_EnableForge(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"example.com"}`)
+	id := d["id"].(string)
+
+	if resp, body := do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{"custom_return_path":"send"}`); resp.StatusCode != http.StatusUnprocessableEntity || body["name"] != "return_path_unavailable" {
+		t.Errorf("forge at the current return path: %d %v, want 422 return_path_unavailable", resp.StatusCode, body)
+	}
+	if resp, body := do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{"custom_return_path":"-bad"}`); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("forge with an invalid label: %d %v, want 422", resp.StatusCode, body)
+	}
+	resp, got := do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{"custom_return_path":"Bounces"}`)
+	if resp.StatusCode != http.StatusOK || got["object"] != "domain" || got["id"] != id {
+		t.Fatalf("forge: %d %v, want the full domain", resp.StatusCode, got)
+	}
+	if kinds, want := recordKinds(t, got), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT", "SPF/CNAME"}; !equalStrings(kinds, want) {
+		t.Errorf("records after forge = %v, want %v", kinds, want)
+	}
+	if rec := got["records"].([]any)[3].(map[string]any); rec["name"] != "bounces" {
+		t.Errorf("forge record = %v, want name bounces", rec)
+	}
+	// Enabling again returns the current state; the label cannot change.
+	_, again := do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{"custom_return_path":"other"}`)
+	if rec := again["records"].([]any)[3].(map[string]any); rec["name"] != "bounces" {
+		t.Errorf("forge record after a second enable = %v, want name bounces", rec)
+	}
+	if resp, _ := do(t, s, http.MethodPost, "domains/nope/forge", nil, `{}`); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("forge on a missing domain: %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestDomains_Claim(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	resp, claim := do(t, s, http.MethodPost, "domains/claim", nil, `{"name":"Claimed.Example.com","region":"eu-west-1"}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("claim: %d %v", resp.StatusCode, claim)
+	}
+	if claim["object"] != "domain_claim" || claim["name"] != "claimed.example.com" || claim["status"] != "pending" || claim["region"] != "eu-west-1" {
+		t.Errorf("claim = %v", claim)
+	}
+	if rec, _ := claim["record"].(map[string]any); rec["type"] != "TXT" || rec["name"] != "claimed.example.com" {
+		t.Errorf("claim record = %v, want a TXT at the domain", claim["record"])
+	}
+	domainID := claim["domain_id"].(string)
+	if resp, d := do(t, s, http.MethodGet, "domains/"+domainID, nil, ""); resp.StatusCode != http.StatusOK || d["name"] != "claimed.example.com" {
+		t.Errorf("placeholder domain: %d %v", resp.StatusCode, d)
+	}
+
+	_, verified := do(t, s, http.MethodPost, "domains/"+domainID+"/claim/verify", nil, "")
+	if verified["status"] != "pending" || verified["verify_requested"] != nil {
+		t.Errorf("claim verify = %v, want pending without bookkeeping fields", verified)
+	}
+	for i, want := range []string{"pending", "completed"} {
+		if _, got := do(t, s, http.MethodGet, "domains/"+domainID+"/claim", nil, ""); got["status"] != want {
+			t.Errorf("GET claim %d: status %v, want %s", i+1, got["status"], want)
+		}
+	}
+	if resp, _ := do(t, s, http.MethodPost, "domains/nope/claim/verify", nil, ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("verify of a missing claim: %d, want 404", resp.StatusCode)
+	}
+}

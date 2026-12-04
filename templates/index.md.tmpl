@@ -1,0 +1,70 @@
+---
+page_title: "Provider: Resend"
+description: |-
+  Manage Resend domains, API keys, webhooks, templates, contacts, broadcasts and more with Terraform.
+---
+
+# Resend provider
+
+Manage your [Resend](https://resend.com) email setup as code: domains and their DNS records, API keys, webhooks, templates, topics, segments, contacts, broadcasts, events, automations, suppressions and inboxes. Sending (emails, broadcasts) is done with Terraform actions, so `terraform apply` never sends mail by accident.
+
+Its main use is onboarding a domain in one apply: create it, publish its DNS records with any DNS provider, and wait for verification. Start with the [getting started guide](guides/getting-started).
+
+## Example usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## What it manages
+
+Data sources read objects whether or not Terraform manages them. List resources feed `terraform query`, which generates `import` blocks for existing objects ([Adopting an existing account](guides/adopting-an-existing-account)). Actions do things that are not state, such as sending.
+
+| Area | Resources | Data sources | List resources | Actions |
+|---|---|---|---|---|
+| Domains | `resend_domain`, `resend_domain_verification`, `resend_domain_forge` | `resend_domain`, `resend_domains` | `resend_domain` | `resend_domain_verify`, `resend_domain_claim` |
+| API Keys | `resend_api_key` (also an ephemeral resource) | `resend_api_key`, `resend_api_keys` | `resend_api_key` | |
+| Webhooks | `resend_webhook` | `resend_webhook`, `resend_webhooks` | `resend_webhook` | `resend_webhook_event_replay` |
+| Templates | `resend_template` | `resend_template`, `resend_templates` | `resend_template` | `resend_template_publish`, `resend_template_duplicate` |
+| Topics | `resend_topic` | `resend_topic`, `resend_topics` | `resend_topic` | |
+| Contacts | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | `resend_contact`, `resend_contacts`, `resend_contact_property`, `resend_contact_properties`, `resend_segment`, `resend_segments` | `resend_contact`, `resend_contact_property`, `resend_segment` | `resend_contact_import` |
+| Broadcasts | `resend_broadcast` (drafts) | `resend_broadcast`, `resend_broadcasts` | `resend_broadcast` | `resend_broadcast_send`, `resend_broadcast_cancel`, `resend_broadcast_duplicate` |
+| Events & Automations | `resend_event`, `resend_automation` | `resend_event`, `resend_events`, `resend_automation`, `resend_automations`, `resend_automation_runs` | `resend_event`, `resend_automation` | `resend_event_send`, `resend_automation_stop`, `resend_automation_duplicate` |
+| Suppressions | `resend_suppression` | `resend_suppression`, `resend_suppressions` | `resend_suppression` | |
+| Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | `resend_inbox`, `resend_inboxes` | `resend_inbox` | |
+| Email | | `resend_email`, `resend_received_email` | | `resend_email_send`, `resend_email_batch_send`, `resend_email_reschedule`, `resend_email_cancel` |
+| Account | | `resend_usage`, `resend_email_metrics`, `resend_log`, `resend_logs`, `resend_oauth_grants` | | `resend_oauth_grant_revoke` |
+
+Not modelled: audiences, replaced by segments ([Migrating from audiences](guides/migrating-from-audiences)), and inbox threads, drafts and received mail beyond read-only data sources. Contacts suit small, curated sets such as a team or test addresses; load mailing lists with the `resend_contact_import` action.
+
+## Authentication
+
+Set the API key with `api_key` or the `RESEND_API_KEY` environment variable; the argument wins when both are set. Keys start with `re_`; other formats get a warning, not an error, so proxies and mock servers keep working.
+
+- Managing resources needs a **full-access** key. A sending-only key gets a 403 from every management endpoint, reported as "Resend API key has sending access only".
+- Keep the key out of configuration files: use a sensitive variable or the environment variable.
+- `api_key` must be known at plan time. It can come from an ephemeral resource or variable (Terraform 1.10+), which keeps it out of state and plan files. A value known only after apply is rejected with an error.
+
+{{ .SchemaMarkdown | trimspace }}
+
+## Terraform and OpenTofu versions
+
+CI tests Terraform 1.10, 1.14 and latest. Managed resources and data sources need only plugin protocol 6 (Terraform 1.0+) but are untested below 1.10. Newer features need:
+
+| Feature | Minimum Terraform |
+|---|---|
+| Ephemeral resources (`resend_api_key` ephemeral resource, ephemeral `api_key`) | 1.10 |
+| Write-only attributes | 1.11 |
+| Import by resource identity (`import` blocks with `identity`) | 1.12 |
+| Actions (`action_trigger`, `terraform apply -invoke`) and list resources (`terraform query`) | 1.14 |
+
+OpenTofu: the acceptance tests pass on OpenTofu 1.13.9 for managed resources, data sources, ephemeral resources and import by identity, and CI runs them against the latest OpenTofu release. OpenTofu has no actions or list resources, so those features are unavailable there.
+
+## Guides
+
+- [Getting started](guides/getting-started): create a domain and a webhook.
+- [Domain onboarding with Cloudflare DNS](guides/domain-onboarding-cloudflare): domain, DNS records and verification in one apply.
+- [Webhooks](guides/webhooks): hand the signing secret to your application, rotate it, replay missed events.
+- [Sending email with actions](guides/sending-email-with-actions): send, schedule and cancel email without duplicates.
+- [Adopting an existing account](guides/adopting-an-existing-account): generate configuration and `import` blocks for existing objects.
+- [Migrating from audiences](guides/migrating-from-audiences): manage an audience as a segment.
+- [Rate limits and retries](guides/rate-limits-and-retries): how the provider stays within Resend's API limits.
+- [Secrets and state](guides/secrets-and-state): where secret values end up and how to protect them.

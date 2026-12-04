@@ -1,0 +1,18 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "API Keys"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/ephemeral-resources/resend_api_key/ephemeral-resource.tf" }}
+
+The [secrets and state guide](../guides/secrets-and-state) compares this with the `resend_api_key` managed resource, whose token is stored in state.
+
+{{ .SchemaMarkdown | trimspace }}

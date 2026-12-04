@@ -1,0 +1,17 @@
+name: Ask the maintainer for a private contact about conduct
+description: Ask for a private channel to report a code of conduct concern. Do not describe the concern here.
+title: "Private contact about conduct"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. **Include no details of what happened or who was involved.** Submit it as it is; the maintainer will reply to arrange a private channel.
+
+        Content that breaks GitHub's rules can also be reported with GitHub's [report content](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) feature.
+  - type: input
+    id: availability
+    attributes:
+      label: When you can be reached (optional)
+      description: For example your time zone. No contact details.
+    validations:
+      required: false
