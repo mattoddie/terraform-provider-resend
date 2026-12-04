@@ -5,3 +5,9 @@ data "resend_received_email" "support" {
 output "support_subject" {
   value = data.resend_received_email.support.subject
 }
+
+# Whether the sender passed DMARC; null for emails received before Resend
+# reported it.
+output "support_dmarc" {
+  value = try(data.resend_received_email.support.authentication.dmarc, null)
+}

@@ -44,6 +44,14 @@ type receivedEmailModel struct {
 	MessageID   types.String            `tfsdk:"message_id"`
 	Attachments []attachmentMetaModel   `tfsdk:"attachments"`
 	CreatedAt   types.String            `tfsdk:"created_at"`
+	// Authentication is nil when Resend reports none.
+	Authentication *authenticationModel `tfsdk:"authentication"`
+}
+
+type authenticationModel struct {
+	SPF   types.String `tfsdk:"spf"`
+	DKIM  types.String `tfsdk:"dkim"`
+	DMARC types.String `tfsdk:"dmarc"`
 }
 
 func (d *receivedEmailDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -53,7 +61,8 @@ func (d *receivedEmailDataSource) Metadata(_ context.Context, req datasource.Met
 func (d *receivedEmailDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Looks up an email received on a receiving domain or inbox by ID: addresses, subject, " +
-			"content, headers and attachment metadata. The raw message and attachment content are not read.",
+			"content, headers, SPF, DKIM and DMARC results, and attachment metadata. The raw message and " +
+			"attachment content are not read.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the received email.",
@@ -87,6 +96,28 @@ func (d *receivedEmailDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"message_id":  schema.StringAttribute{MarkdownDescription: "The email's `Message-ID` header.", Computed: true},
 			"attachments": attachmentsAttribute(),
 			"created_at":  schema.StringAttribute{MarkdownDescription: "When the email was received, as the API returns it.", Computed: true},
+			"authentication": schema.SingleNestedAttribute{
+				MarkdownDescription: "The SPF, DKIM and DMARC results of the receiving mail server, each `pass`, " +
+					"`fail`, `gray`, `processing_failed` or `unknown`; null for emails received before Resend " +
+					"reported them.",
+				Computed: true,
+				Attributes: map[string]schema.Attribute{
+					"spf": schema.StringAttribute{
+						MarkdownDescription: "The SPF result; `gray` means none, softfail or neutral.",
+						Computed:            true,
+					},
+					"dkim": schema.StringAttribute{
+						MarkdownDescription: "The DKIM result; `gray` means the message is unsigned or signed by a " +
+							"domain other than the `From` domain.",
+						Computed: true,
+					},
+					"dmarc": schema.StringAttribute{
+						MarkdownDescription: "The DMARC result; `gray` means SPF or DKIM passed but the domain has no " +
+							"DMARC policy or uses `p=none`.",
+						Computed: true,
+					},
+				},
+			},
 		},
 	}
 }
@@ -126,6 +157,13 @@ func (d *receivedEmailDataSource) Read(ctx context.Context, req datasource.ReadR
 		MessageID:   types.StringPointerValue(e.MessageID),
 		Attachments: attachmentValues(e.Attachments),
 		CreatedAt:   types.StringValue(e.CreatedAt),
+	}
+	if a := e.Authentication; a != nil {
+		state.Authentication = &authenticationModel{
+			SPF:   types.StringPointerValue(a.SPF),
+			DKIM:  types.StringPointerValue(a.DKIM),
+			DMARC: types.StringPointerValue(a.DMARC),
+		}
 	}
 	if e.Headers != nil {
 		state.Headers = map[string]types.String{}

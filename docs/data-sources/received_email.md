@@ -2,12 +2,12 @@
 page_title: "resend_received_email Data Source - resend"
 subcategory: "Email"
 description: |-
-  Looks up an email received on a receiving domain or inbox by ID: addresses, subject, content, headers and attachment metadata. The raw message and attachment content are not read.
+  Looks up an email received on a receiving domain or inbox by ID: addresses, subject, content, headers, SPF, DKIM and DMARC results, and attachment metadata. The raw message and attachment content are not read.
 ---
 
 # resend_received_email (Data Source)
 
-Looks up an email received on a receiving domain or inbox by ID: addresses, subject, content, headers and attachment metadata. The raw message and attachment content are not read.
+Looks up an email received on a receiving domain or inbox by ID: addresses, subject, content, headers, SPF, DKIM and DMARC results, and attachment metadata. The raw message and attachment content are not read.
 
 ## Example Usage
 
@@ -18,6 +18,12 @@ data "resend_received_email" "support" {
 
 output "support_subject" {
   value = data.resend_received_email.support.subject
+}
+
+# Whether the sender passed DMARC; null for emails received before Resend
+# reported it.
+output "support_dmarc" {
+  value = try(data.resend_received_email.support.authentication.dmarc, null)
 }
 ```
 
@@ -31,6 +37,7 @@ output "support_subject" {
 ### Read-Only
 
 - `attachments` (Attributes List) The attachments' metadata; their content and download URLs are not read. (see [below for nested schema](#nestedatt--attachments))
+- `authentication` (Attributes) The SPF, DKIM and DMARC results of the receiving mail server, each `pass`, `fail`, `gray`, `processing_failed` or `unknown`; null for emails received before Resend reported them. (see [below for nested schema](#nestedatt--authentication))
 - `bcc` (List of String) The blind-copied addresses known to Resend; empty or null if none.
 - `cc` (List of String) The addresses in the `Cc` header; empty or null if none.
 - `created_at` (String) When the email was received, as the API returns it.
@@ -54,3 +61,13 @@ Read-Only:
 - `content_type` (String) The attachment's MIME type.
 - `filename` (String) The attachment's file name.
 - `id` (String) The ID of the attachment.
+
+
+<a id="nestedatt--authentication"></a>
+### Nested Schema for `authentication`
+
+Read-Only:
+
+- `dkim` (String) The DKIM result; `gray` means the message is unsigned or signed by a domain other than the `From` domain.
+- `dmarc` (String) The DMARC result; `gray` means SPF or DKIM passed but the domain has no DMARC policy or uses `p=none`.
+- `spf` (String) The SPF result; `gray` means none, softfail or neutral.
