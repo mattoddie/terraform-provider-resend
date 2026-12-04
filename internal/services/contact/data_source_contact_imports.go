@@ -3,6 +3,7 @@ package contact
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -13,6 +14,14 @@ import (
 	"github.com/mattoddie/terraform-provider-resend/internal/clients"
 	"github.com/mattoddie/terraform-provider-resend/internal/resendx"
 	"github.com/mattoddie/terraform-provider-resend/internal/tfx"
+)
+
+const (
+	// defaultImportsLimit applies without a limit, so a refresh does not
+	// read the account's whole import history.
+	defaultImportsLimit = 100
+	// maxImportsLimit bounds limit.
+	maxImportsLimit = 1000
 )
 
 var (
@@ -29,6 +38,7 @@ type contactImportsDataSource struct {
 
 type contactImportsModel struct {
 	Status  types.String         `tfsdk:"status"`
+	Limit   types.Int64          `tfsdk:"limit"`
 	Imports []contactImportModel `tfsdk:"imports"`
 }
 
@@ -65,14 +75,20 @@ func (d *contactImportsDataSource) Schema(_ context.Context, _ datasource.Schema
 		return schema.Int64Attribute{MarkdownDescription: what, Computed: true}
 	}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Lists the account's contact imports, such as those the `resend_contact_import` " +
-			"action starts, newest first, optionally of one status, one request per 100 imports.",
+		MarkdownDescription: "Lists the account's newest contact imports, such as those the " +
+			"`resend_contact_import` action starts, optionally of one status, one request per 100 imports.",
 		Attributes: map[string]schema.Attribute{
 			"status": schema.StringAttribute{
 				MarkdownDescription: "Only list imports with this status: `queued`, `in_progress`, `completed` or " +
 					"`failed`. Omit to list all.",
 				Optional:   true,
 				Validators: []validator.String{stringvalidator.OneOf(importStatuses...)},
+			},
+			"limit": schema.Int64Attribute{
+				MarkdownDescription: "How many of the newest imports to read, 1 to 1000. Resend filters by " +
+					"`status`, so with `status` set these are the newest imports of that status. Defaults to 100.",
+				Optional:   true,
+				Validators: []validator.Int64{int64validator.Between(1, maxImportsLimit)},
 			},
 			"imports": schema.ListNestedAttribute{
 				MarkdownDescription: "The imports, newest first.",
@@ -116,8 +132,12 @@ func (d *contactImportsDataSource) Read(ctx context.Context, req datasource.Read
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	limit := defaultImportsLimit
+	if !config.Limit.IsNull() {
+		limit = int(config.Limit.ValueInt64())
+	}
 	status := config.Status.ValueString()
-	found, err := tfx.ListAll(ctx, func(ctx context.Context, opts *resend.ListOptions) ([]resendx.ContactImport, bool, error) {
+	found, err := tfx.ListUpTo(ctx, limit, func(ctx context.Context, opts *resend.ListOptions) ([]resendx.ContactImport, bool, error) {
 		return d.client.X.ListContactImports(ctx, status, opts)
 	}, func(i resendx.ContactImport) string { return i.ID })
 	if err != nil {

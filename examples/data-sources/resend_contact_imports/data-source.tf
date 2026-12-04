@@ -1,6 +1,8 @@
-# Imports that failed, such as those started by the resend_contact_import action.
+# The 20 newest imports that failed, such as those started by the
+# resend_contact_import action.
 data "resend_contact_imports" "failed" {
   status = "failed"
+  limit  = 20
 }
 
 output "failed_imports" {

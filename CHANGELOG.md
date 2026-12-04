@@ -13,13 +13,13 @@ All notable changes to this provider are recorded here. The format follows [Keep
 ### Webhooks
 
 - New `resend_webhook_events` data source lists a webhook's recent events and their delivery status, to find the `event_id` for `resend_webhook_event_replay`.
-- New `resend_webhook_event` data source reads one event with its delivery attempts. `payload` and `response` are sensitive.
+- New `resend_webhook_event` data source reads one event with its delivery attempts. `payload` (the event re-encoded as JSON, not the exact body delivered) and `response` are sensitive.
 - New ephemeral `resend_webhook` resource reads a webhook's `signing_secret` without storing it in state or plan files.
 
 ### Contacts
 
 - New list resources `resend_contact_segment` and `resend_contact_topic_subscription` list one contact's memberships or subscriptions for `terraform query`.
-- New `resend_contact_imports` data source lists contact imports, optionally by `status`.
+- New `resend_contact_imports` data source lists the newest contact imports, optionally by `status`: 100 by default, up to 1,000 with `limit`.
 
 ### Events and automations
 

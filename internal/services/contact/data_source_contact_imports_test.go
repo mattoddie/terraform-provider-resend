@@ -47,6 +47,10 @@ data "resend_contact_imports" "running" {
 }
 
 data "resend_contact_imports" "all" {}
+
+data "resend_contact_imports" "newest" {
+  limit = 1
+}
 `,
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue("data.resend_contact_imports.failed", tfjsonpath.New("imports"), knownvalue.ListExact([]knownvalue.Check{
@@ -72,6 +76,10 @@ data "resend_contact_imports" "all" {}
 					// Newest first.
 					statecheck.ExpectKnownValue("data.resend_contact_imports.all", tfjsonpath.New("imports").AtSliceIndex(0).AtMapKey("id"), str(running)),
 					statecheck.ExpectKnownValue("data.resend_contact_imports.all", tfjsonpath.New("imports").AtSliceIndex(1).AtMapKey("id"), str(failed)),
+					// limit reads only the newest.
+					statecheck.ExpectKnownValue("data.resend_contact_imports.newest", tfjsonpath.New("imports"), knownvalue.ListExact([]knownvalue.Check{
+						knownvalue.ObjectPartial(map[string]knownvalue.Check{"id": str(running)}),
+					})),
 				},
 			},
 		},
@@ -86,6 +94,10 @@ func TestAccContactImportsDataSource_invalidStatus(t *testing.T) {
 			{
 				Config:      `data "resend_contact_imports" "bad" { status = "done" }`,
 				ExpectError: regexp.MustCompile(`(?s)status\s+value\s+must\s+be\s+one\s+of`),
+			},
+			{
+				Config:      `data "resend_contact_imports" "bad" { limit = 1001 }`,
+				ExpectError: regexp.MustCompile(`(?s)limit.*between 1 and 1000`),
 			},
 		},
 	})
