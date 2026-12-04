@@ -84,7 +84,7 @@ func (d *templatesDataSource) Configure(_ context.Context, req datasource.Config
 }
 
 func (d *templatesDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	templates, err := listTemplates(ctx, d.client.SDK)
+	templates, err := listTemplates(ctx, d.client.SDK, 0)
 	if err != nil {
 		tfx.AddError(&resp.Diagnostics, "Listing templates", err)
 		return

@@ -28,7 +28,6 @@ type sendModel struct {
 	emailFields
 	Template       *sendTemplateModel `tfsdk:"template"`
 	Attachments    []attachmentModel  `tfsdk:"attachments"`
-	ScheduledAt    types.String       `tfsdk:"scheduled_at"`
 	IdempotencyKey types.String       `tfsdk:"idempotency_key"`
 }
 

@@ -115,16 +115,16 @@ func capabilitiesRequest(caps types.Object) *resend.DomainCapabilities {
 	return &resend.DomainCapabilities{Sending: s.ValueString(), Receiving: r.ValueString()}
 }
 
-// listDomains returns every domain in the account. List items carry no
-// records or tracking_subdomain; get a domain for those.
-func listDomains(ctx context.Context, x *resendx.Client) ([]resendx.Domain, error) {
-	return tfx.ListAll(ctx, x.ListDomains, func(d resendx.Domain) string { return d.Id })
+// listDomains returns up to max domains in the account; max <= 0 means all.
+// List items carry no records or tracking_subdomain; get a domain for those.
+func listDomains(ctx context.Context, x *resendx.Client, max int) ([]resendx.Domain, error) {
+	return tfx.ListUpTo(ctx, max, x.ListDomains, func(d resendx.Domain) string { return d.Id })
 }
 
 // findDomainByName returns the domain whose name matches, ignoring case. ok
 // is false when there is none.
 func findDomainByName(ctx context.Context, x *resendx.Client, name string) (d resendx.Domain, ok bool, err error) {
-	domains, err := listDomains(ctx, x)
+	domains, err := listDomains(ctx, x, 0)
 	if err != nil {
 		return resendx.Domain{}, false, err
 	}

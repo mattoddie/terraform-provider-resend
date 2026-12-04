@@ -50,15 +50,16 @@ func (a *batchSendAction) Schema(_ context.Context, _ action.SchemaRequest, resp
 		MarkdownDescription: fmt.Sprintf("Sends up to %d emails in one request. **Every invocation sends real email**, "+
 			"which cannot be recalled. Invoke it deliberately (`terraform apply "+
 			"-invoke=action.resend_email_batch_send.<name>`) or from an `action_trigger` on a specific event, never "+
-			"on every apply. All or nothing: if Resend rejects one email, none is sent. No attachments or "+
-			"`scheduled_at`; use `resend_email_send` for those. The same batch invoked again within 24 hours is "+
+			"on every apply. All or nothing: if Resend rejects one email, none is sent. Emails with "+
+			"`scheduled_at` are scheduled rather than sent at once. No attachments; use `resend_email_send` for "+
+			"those. The same batch invoked again within 24 hours is "+
 			"sent once (see `idempotency_key`). Action arguments are part of the plan: `sensitive()` hides a value "+
 			"from output, but a plan saved with `-out` contains every argument.",
 			maxBatch),
 		Attributes: map[string]schema.Attribute{
 			"emails": schema.ListNestedAttribute{
 				MarkdownDescription: fmt.Sprintf("The emails to send, 1 to %d. Each takes the same arguments as "+
-					"`resend_email_send`, except `attachments`, `scheduled_at` and `idempotency_key`.", maxBatch),
+					"`resend_email_send`, except `attachments` and `idempotency_key`.", maxBatch),
 				Required:     true,
 				NestedObject: schema.NestedAttributeObject{Attributes: sendEmailAttributes(true)},
 				Validators:   []validator.List{listvalidator.SizeBetween(1, maxBatch)},
@@ -101,7 +102,15 @@ func (a *batchSendAction) Invoke(ctx context.Context, req action.InvokeRequest, 
 		tfx.AddError(&resp.Diagnostics, "Sending email batch", err)
 		return
 	}
-	resp.SendProgress(action.InvokeProgressEvent{
-		Message: fmt.Sprintf("Sent %d emails: %s", len(ids), strings.Join(ids, ", ")),
-	})
+	scheduled := 0
+	for _, e := range config.Emails {
+		if e.ScheduledAt.ValueString() != "" {
+			scheduled++
+		}
+	}
+	msg := fmt.Sprintf("Sent %d emails: %s", len(ids), strings.Join(ids, ", "))
+	if scheduled > 0 {
+		msg = fmt.Sprintf("Sent %d emails, %d of them scheduled: %s", len(ids), scheduled, strings.Join(ids, ", "))
+	}
+	resp.SendProgress(action.InvokeProgressEvent{Message: msg})
 }

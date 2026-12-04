@@ -225,9 +225,10 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			},
 			"tracking_subdomain": schema.StringAttribute{
 				MarkdownDescription: "The subdomain of `name` that serves open and click tracking links, for " +
-					"example `links`. Setting it adds the `tracking` record to `records`; removing it clears " +
-					"it. Resend stores it in lower case; a change of case alone is not a change. Updated in " +
-					"place.",
+					"example `links`. Setting it adds the `tracking` record to `records`. Resend stores it in " +
+					"lower case; a change of case alone is not a change. Changing it is done in place. Once " +
+					"set, Resend does not let it be removed, so removing it from the configuration is an error " +
+					"at plan time; to remove it, destroy the domain and create it again.",
 				Optional:   true,
 				CustomType: tfx.LowercaseEqualType{},
 				Validators: trackingSubdomainValidators(),
@@ -313,6 +314,19 @@ func recordAttributes() map[string]schema.Attribute {
 	}
 }
 
+// replacing reports whether the plan replaces the domain because of name,
+// region or custom_return_path, as their plan modifiers decide.
+func replacing(state, plan, config domainModel) bool {
+	if !strings.EqualFold(state.Name.ValueString(), plan.Name.ValueString()) || plan.Name.IsUnknown() {
+		return true
+	}
+	if !config.Region.IsNull() && !plan.Region.Equal(state.Region) {
+		return true
+	}
+	return !state.CustomReturnPath.IsNull() && !config.CustomReturnPath.IsNull() &&
+		(config.CustomReturnPath.IsUnknown() || !strings.EqualFold(state.CustomReturnPath.ValueString(), config.CustomReturnPath.ValueString()))
+}
+
 func requiresReplaceUnlessCaseOnly(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
 	resp.RequiresReplace = !strings.EqualFold(req.StateValue.ValueString(), req.PlanValue.ValueString())
 }
@@ -355,6 +369,16 @@ func (r *domainResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 		if resp.Diagnostics.HasError() {
 			return
 		}
+	}
+
+	if state != nil && !state.TrackingSubdomain.IsNull() && plan.TrackingSubdomain.IsNull() && !replacing(*state, plan, config) {
+		resp.Diagnostics.AddAttributeError(path.Root("tracking_subdomain"), "Tracking subdomain cannot be removed",
+			fmt.Sprintf("Domain %s has tracking_subdomain %q. Resend lets a tracking subdomain be changed but never "+
+				"removed, so it must stay in the configuration (it may be changed to another subdomain). If it "+
+				"really must go, destroy the domain (for example with terraform destroy -target) and apply again "+
+				"without it; the new domain's DNS records then need verifying again.",
+				state.Name.ValueString(), state.TrackingSubdomain.ValueString()))
+		return
 	}
 
 	if state != nil && plan.Capabilities.Equal(state.Capabilities) && plan.TrackingSubdomain.Equal(state.TrackingSubdomain) {
@@ -495,8 +519,9 @@ func (r *domainResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if !plan.TLS.Equal(state.TLS) && !plan.TLS.IsNull() {
 		params.Tls, changed = plan.TLS.ValueStringPointer(), true
 	}
-	if !plan.TrackingSubdomain.Equal(state.TrackingSubdomain) {
-		// An empty string clears the tracking subdomain.
+	// ModifyPlan refuses removing tracking_subdomain, which Resend does not
+	// allow, so only a new value is sent.
+	if !plan.TrackingSubdomain.IsNull() && !plan.TrackingSubdomain.Equal(state.TrackingSubdomain) {
 		ts := strings.ToLower(plan.TrackingSubdomain.ValueString())
 		params.TrackingSubdomain, changed = &ts, true
 	}

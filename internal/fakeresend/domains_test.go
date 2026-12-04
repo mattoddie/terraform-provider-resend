@@ -82,23 +82,28 @@ func TestDomains_RecordsFollowCapabilitiesAndTracking(t *testing.T) {
 	}
 	id := d["id"].(string)
 
-	resp, _ := do(t, s, http.MethodPatch, "domains/"+id, nil,
-		`{"capabilities":{"sending":"enabled","receiving":"disabled"},"tracking_subdomain":"","open_tracking":true}`)
+	// The tracking subdomain can be changed but not removed.
+	resp, body := do(t, s, http.MethodPatch, "domains/"+id, nil, `{"tracking_subdomain":""}`)
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("removing tracking_subdomain: %d %v, want 422", resp.StatusCode, body)
+	}
+	resp, _ = do(t, s, http.MethodPatch, "domains/"+id, nil,
+		`{"capabilities":{"sending":"enabled","receiving":"disabled"},"tracking_subdomain":"Track","open_tracking":true}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("patch: %d", resp.StatusCode)
 	}
 	_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
-	if kinds, want := recordKinds(t, got), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT"}; !equalStrings(kinds, want) {
-		t.Errorf("after disabling receiving and clearing tracking: records = %v, want %v", kinds, want)
+	if kinds, want := recordKinds(t, got), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT", "Tracking/CNAME"}; !equalStrings(kinds, want) {
+		t.Errorf("after disabling receiving and changing tracking: records = %v, want %v", kinds, want)
 	}
-	if _, ok := got["tracking_subdomain"]; ok || got["open_tracking"] != true {
+	if got["tracking_subdomain"] != "track" || got["open_tracking"] != true {
 		t.Errorf("after patch: %v", got)
 	}
 	if c := got["capabilities"].(map[string]any); c["receiving"] != "disabled" {
 		t.Errorf("capabilities = %v", c)
 	}
 
-	resp, body := do(t, s, http.MethodPatch, "domains/"+id, nil, `{"capabilities":{"sending":"disabled","receiving":"disabled"}}`)
+	resp, body = do(t, s, http.MethodPatch, "domains/"+id, nil, `{"capabilities":{"sending":"disabled","receiving":"disabled"}}`)
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Errorf("disabling everything: %d %v, want 422", resp.StatusCode, body)
 	}

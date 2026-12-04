@@ -91,12 +91,12 @@ action "resend_email_send" "daily_digest" {
 
 ## Scheduling
 
-`scheduled_at` sends later, up to 30 days ahead, as a timestamp (`2026-12-25T09:00:00Z`) or natural language (`in 1 hour`). The action reports `Scheduled <id> for <time>`; pass that ID (also in the dashboard) to `resend_email_reschedule` or `resend_email_cancel` before it is sent.
+`scheduled_at` sends later, up to 30 days ahead, as a timestamp (`2026-12-25T09:00:00Z`) or natural language (`in 1 hour`). The action reports `Scheduled <id> for <time>`; pass that ID (also in the dashboard) to `resend_email_reschedule` or `resend_email_cancel` before it is sent. In a batch, each email takes its own `scheduled_at`, and the action reports how many were scheduled.
 
 ## Templates and attachments
 
-`template` sends a published [`resend_template`](../resources/template) instead of `html` and `text`; `variables` fills it and keeps JSON types. In a batch, write `variables` with `jsonencode()` (providers cannot take values of any type inside a list), not hand-written JSON: the default key hashes the JSON as written, so `3` and `3.0` give different keys.
+`template` sends a published [`resend_template`](../resources/template) instead of `html` and `text`; `variables` fills it and keeps JSON types. `from` and `subject` can be left out when the template has defaults for them; when set, they override the template's. In a batch, write `variables` with `jsonencode()` (providers cannot take values of any type inside a list), not hand-written JSON: the default key hashes the JSON as written, so `3` and `3.0` give different keys.
 
-`attachments` take Base64 `content` (such as `sensitive(filebase64("report.pdf"))`) or a `path` URL that Resend downloads. Batches take no attachments or `scheduled_at`.
+`attachments` take Base64 `content` (such as `sensitive(filebase64("report.pdf"))`) or a `path` URL that Resend downloads. Batches take no attachments.
 
 ~> **Action arguments, attachment `content` included, are part of the plan.** `sensitive()` hides them in output, but a plan saved with `terraform plan -out` contains them, and the provider cannot mark action arguments sensitive or write-only. Prefer `path` for anything confidential. See [Secrets and state](secrets-and-state#action-arguments-and-saved-plans).

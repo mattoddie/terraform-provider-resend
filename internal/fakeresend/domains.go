@@ -226,6 +226,14 @@ func applyDomainSettings(d map[string]any, b domainBody) *Error {
 		d["click_tracking"] = *b.ClickTracking
 	}
 	if b.TrackingSubdomain != nil {
+		// Resend's update-domain docs say tracking_subdomain "can only be
+		// changed after it has been specified, never removed". The fake
+		// assumes an empty value is rejected with a 422; to be confirmed
+		// against the real API.
+		if *b.TrackingSubdomain == "" && d["tracking_subdomain"] != "" {
+			return &Error{Status: http.StatusUnprocessableEntity, Name: "validation_error",
+				Message: "The `tracking_subdomain` field can be changed but not removed."}
+		}
 		d["tracking_subdomain"] = strings.ToLower(*b.TrackingSubdomain)
 	}
 	return nil

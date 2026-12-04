@@ -71,7 +71,7 @@ Then wait for verification with `resend_domain_verification`. The [domain onboar
 - `open_tracking` (Boolean) Whether Resend tracks opens of emails from this domain. The API default is `false`. Updated in place; removing it keeps the current setting. If Resend's response leaves it out, the known value is kept (null after import).
 - `region` (String) The region Resend sends this domain's email from: `us-east-1`, `eu-west-1`, `sa-east-1` or `ap-northeast-1`. The API default is `us-east-1`. Changing a configured value forces a new domain; removing it keeps the current region.
 - `tls` (String) How Resend delivers this domain's email: `opportunistic` (the API default) uses TLS when the receiving server supports it and sends unencrypted otherwise; `enforced` sends only over TLS. Updated in place. The API never returns it, so changes outside Terraform go undetected, and it is null after import until configured.
-- `tracking_subdomain` (String) The subdomain of `name` that serves open and click tracking links, for example `links`. Setting it adds the `tracking` record to `records`; removing it clears it. Resend stores it in lower case; a change of case alone is not a change. Updated in place.
+- `tracking_subdomain` (String) The subdomain of `name` that serves open and click tracking links, for example `links`. Setting it adds the `tracking` record to `records`. Resend stores it in lower case; a change of case alone is not a change. Changing it is done in place. Once set, Resend does not let it be removed, so removing it from the configuration is an error at plan time; to remove it, destroy the domain and create it again.
 
 ### Read-Only
 

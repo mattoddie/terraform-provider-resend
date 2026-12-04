@@ -70,7 +70,6 @@ Unless you set `idempotency_key`, the send's key is a hash of the request, so th
 
 ### Required
 
-- `from` (String) The sender, as an address (`hello@example.com`) or with a name (`Acme <hello@example.com>`). Its domain must be verified in Resend.
 - `to` (List of String) The recipients' addresses, 1 to 50.
 
 ### Optional
@@ -78,6 +77,7 @@ Unless you set `idempotency_key`, the send's key is a hash of the request, so th
 - `attachments` (Attributes List) Files to attach, up to 40 MB in all after Base64 encoding. (see [below for nested schema](#nestedatt--attachments))
 - `bcc` (List of String) Addresses to blind-copy the email to.
 - `cc` (List of String) Addresses to copy the email to.
+- `from` (String) The sender, as an address (`hello@example.com`) or with a name (`Acme <hello@example.com>`). Its domain must be verified in Resend. Required unless `template` is set, in which case it overrides the template's sender; without it, the template's `from` is used, and Resend rejects the email if the template has none.
 - `headers` (Map of String) Custom headers by name, for example `{ "X-Entity-Ref-ID" = "123" }`.
 - `html` (String) The HTML body. Conflicts with `template`. If `text` is unset, Resend generates it from this.
 - `idempotency_key` (String) The `Idempotency-Key`, 1 to 256 characters. Defaults to the hex `sha256` of the canonical JSON request, so an identical send within Resend's 24-hour window is delivered once, and the provider can safely retry after network or server errors. Set your own key, for example with a timestamp (`"welcome-${formatdate("YYYYMMDDhhmm", plantimestamp())}"`), to send the same email again within the window. Resend rejects a key reused with a different request.

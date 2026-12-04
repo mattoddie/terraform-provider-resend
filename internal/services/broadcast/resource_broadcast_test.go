@@ -199,6 +199,37 @@ func TestAccBroadcast_update(t *testing.T) {
 	})
 }
 
+// TestAccBroadcast_emptyReplyTo checks that reply_to = [], as from an empty
+// variable, is kept although Resend returns no reply-to addresses.
+func TestAccBroadcast_emptyReplyTo(t *testing.T) {
+	c := newConfig(t)
+	name := acctest.RandomName(t)
+	empty := attr(broadcastAddr, "reply_to", knownvalue.ListExact([]knownvalue.Check{}))
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:            c.broadcast(name, "Hello", `  reply_to = []`),
+				ConfigPlanChecks:  resource.ConfigPlanChecks{PostApplyPostRefresh: emptyPlan},
+				ConfigStateChecks: []statecheck.StateCheck{empty},
+			},
+			{
+				Config:           c.broadcast(name, "Hello", `  reply_to = ["a@example.com"]`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: updateAction, PostApplyPostRefresh: emptyPlan},
+				ConfigStateChecks: []statecheck.StateCheck{
+					attr(broadcastAddr, "reply_to", knownvalue.ListExact([]knownvalue.Check{str("a@example.com")})),
+				},
+			},
+			{
+				Config:            c.broadcast(name, "Hello", `  reply_to = []`),
+				ConfigPlanChecks:  resource.ConfigPlanChecks{PreApply: updateAction, PostApplyPostRefresh: emptyPlan},
+				ConfigStateChecks: []statecheck.StateCheck{empty},
+			},
+		},
+	})
+}
+
 // TestAccBroadcast_updateSegment moves a draft to another segment in place.
 func TestAccBroadcast_updateSegment(t *testing.T) {
 	c := newConfig(t)

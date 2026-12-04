@@ -42,6 +42,8 @@ func TestEmails_Validation(t *testing.T) {
 		"content not base64":  `{"from":"a@x.com","to":["b@x.com"],"subject":"Hi","text":"Hi","attachments":[{"content":"!!"}]}`,
 		"template without id": `{"from":"a@x.com","to":["b@x.com"],"template":{}}`,
 		"empty template id":   `{"from":"a@x.com","to":["b@x.com"],"template":{"id":""}}`,
+		"no from":             `{"to":["b@x.com"],"subject":"Hi","text":"Hi"}`,
+		"no from in template": `{"to":["b@x.com"],"template":{"id":"t"}}`,
 	} {
 		if resp, _ := do(t, s, http.MethodPost, "emails", nil, body); resp.StatusCode != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d, want 422", name, resp.StatusCode)
@@ -51,14 +53,31 @@ func TestEmails_Validation(t *testing.T) {
 	if resp, _ := do(t, s, http.MethodPost, "emails", nil, `{"from":"a@x.com","to":["b@x.com"],"template":{"id":"t"}}`); resp.StatusCode != http.StatusOK {
 		t.Errorf("template without subject: %d, want 200", resp.StatusCode)
 	}
+	// A template with a sender brings its from.
+	s.Seed(TemplatesCollection, map[string]any{"id": "tf", "alias": "with-from", "from": "Acme <t@x.com>"})
+	resp, sent := do(t, s, http.MethodPost, "emails", nil, `{"to":["b@x.com"],"template":{"id":"with-from"}}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("template with from: %d %v, want 200", resp.StatusCode, sent)
+	}
+	if _, got := do(t, s, http.MethodGet, "emails/"+sent["id"].(string), nil, ""); got["from"] != "Acme <t@x.com>" {
+		t.Errorf("from = %v, want the template's", got["from"])
+	}
 	for name, body := range map[string]string{
-		"attachments":  `[{"from":"a@x.com","to":["b@x.com"],"subject":"Hi","text":"Hi","attachments":[{"path":"https://x"}]}]`,
-		"scheduled_at": `[{"from":"a@x.com","to":["b@x.com"],"subject":"Hi","text":"Hi","scheduled_at":"in 1 hour"}]`,
-		"empty":        `[]`,
+		"attachments": `[{"from":"a@x.com","to":["b@x.com"],"subject":"Hi","text":"Hi","attachments":[{"path":"https://x"}]}]`,
+		"empty":       `[]`,
 	} {
 		if resp, _ := do(t, s, http.MethodPost, "emails/batch", nil, body); resp.StatusCode != http.StatusUnprocessableEntity {
 			t.Errorf("batch %s: %d, want 422", name, resp.StatusCode)
 		}
+	}
+	// Batch emails can be scheduled.
+	resp, batch := do(t, s, http.MethodPost, "emails/batch", nil, `[{"from":"a@x.com","to":["b@x.com"],"subject":"Hi","text":"Hi","scheduled_at":"in 1 hour"}]`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("batch with scheduled_at: %d %v, want 200", resp.StatusCode, batch)
+	}
+	id := batch["data"].([]any)[0].(map[string]any)["id"].(string)
+	if _, got := do(t, s, http.MethodGet, "emails/"+id, nil, ""); got["last_event"] != "scheduled" {
+		t.Errorf("batch email last_event = %v, want scheduled", got["last_event"])
 	}
 }
 
