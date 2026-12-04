@@ -14,6 +14,7 @@ description: |-
 | `signing_secret` | `resend_webhook` resource | Verifies webhook payloads. Read from Resend on every refresh. Changing `rotate_signing_secret_trigger` rotates it. |
 | `html`, `text` | `resend_email` and `resend_received_email` data sources | Email bodies, which often hold magic links, one-time codes or password-reset URLs. |
 | `request_body`, `response_body` | `resend_log` data source | Requests can hold email content and personal data; responses can hold a new API key's token or a webhook's signing secret. |
+| `payload`, `attempts[*].response` | `resend_webhook_event` data source | The payload sent to your endpoint holds recipients' addresses and subjects; your endpoint's responses can echo it. |
 | `token` | `resend_api_key` ephemeral resource | Not stored. |
 | Provider `api_key` | not stored | Visible to anyone who can read your configuration or variables. |
 | Action arguments | not stored | Saved plan files contain them; see [Action arguments and saved plans](#action-arguments-and-saved-plans). |

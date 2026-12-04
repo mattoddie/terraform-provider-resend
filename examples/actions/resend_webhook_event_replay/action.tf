@@ -1,7 +1,7 @@
 action "resend_webhook_event_replay" "example" {
   config {
     webhook_id = resend_webhook.events.id
-    event_id   = "5d3b7a1e-9c2f-4b7e-8a41-0e6f3c1d2b90"
+    event_id   = "msg_1srOrx2ZWZBpBUvZwXKQmoEYga2"
   }
 }
 

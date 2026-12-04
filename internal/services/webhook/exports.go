@@ -15,7 +15,9 @@ func Resources() []func() resource.Resource {
 
 // DataSources returns the area's data sources.
 func DataSources() []func() datasource.DataSource {
-	return []func() datasource.DataSource{NewWebhookDataSource, NewWebhooksDataSource}
+	return []func() datasource.DataSource{
+		NewWebhookDataSource, NewWebhooksDataSource, NewWebhookEventDataSource, NewWebhookEventsDataSource,
+	}
 }
 
 // ListResources returns the area's list resources.
