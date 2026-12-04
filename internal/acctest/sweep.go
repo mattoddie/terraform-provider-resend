@@ -28,7 +28,7 @@ type SweepFunc func(ctx context.Context, c *clients.Clients, prefix string) erro
 // Call it from an init function in a _test.go file. Sweepers run only
 // against the real API:
 //
-//	RESEND_API_KEY=... go test ./internal/services/... -sweep=all
+//	RESEND_ACC_REAL=1 RESEND_API_KEY=... go test ./internal/services/... -sweep=all
 //
 // (-sweep needs a value but it is ignored). dependencies names sweepers that
 // must run first, such as for objects that block this one's deletion.

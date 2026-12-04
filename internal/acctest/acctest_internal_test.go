@@ -12,21 +12,40 @@ func TestPrepare(t *testing.T) {
 	t.Cleanup(func() { usingFake, fake = savedUsing, savedFake })
 	fake = nil
 
-	t.Setenv("RESEND_API_KEY", "")
+	// An exported key alone must not select the real API, and against the
+	// fake the key and base URL are cleared until the fake sets them.
+	t.Setenv(RealEnv, "")
+	t.Setenv("RESEND_API_KEY", "re_real")
+	t.Setenv("RESEND_BASE_URL", "https://api.resend.com/")
 	ran := false
 	prepare(func() { ran = true })
 	if !usingFake || !ran {
-		t.Errorf("without RESEND_API_KEY: usingFake = %v, setup ran = %v; want both true", usingFake, ran)
+		t.Errorf("without %s: usingFake = %v, setup ran = %v; want both true", RealEnv, usingFake, ran)
 	}
 	if fake != nil {
 		t.Error("prepare started the fake; it must start on first use, so runs without TF_ACC never start it")
 	}
+	for _, k := range []string{"RESEND_API_KEY", "RESEND_BASE_URL"} {
+		if v, ok := os.LookupEnv(k); ok {
+			t.Errorf("against the fake, prepare left %s = %q; want it unset", k, v)
+		}
+	}
 
+	t.Setenv(RealEnv, "true")
+	prepare(nil)
+	if !usingFake {
+		t.Errorf("with %s=true: usingFake = false; only \"1\" selects the real API", RealEnv)
+	}
+
+	t.Setenv(RealEnv, "1")
 	t.Setenv("RESEND_API_KEY", "re_real")
 	ran = false
 	prepare(func() { ran = true })
 	if usingFake || ran {
-		t.Errorf("with RESEND_API_KEY: usingFake = %v, setup ran = %v; want both false", usingFake, ran)
+		t.Errorf("with %s=1: usingFake = %v, setup ran = %v; want both false", RealEnv, usingFake, ran)
+	}
+	if got := os.Getenv("RESEND_API_KEY"); got != "re_real" {
+		t.Errorf("against the real API, prepare changed RESEND_API_KEY to %q", got)
 	}
 }
 

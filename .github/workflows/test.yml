@@ -176,6 +176,6 @@ jobs:
       - name: CLI version
         run: |
           if [ -n "${TF_ACC_TERRAFORM_PATH:-}" ]; then "$TF_ACC_TERRAFORM_PATH" version; else terraform version; fi
-      # No RESEND_API_KEY, so tests run against the in-process fake.
+      # make testacc always uses the in-process fake (no RESEND_ACC_REAL).
       - name: Acceptance tests
         run: make testacc

@@ -40,6 +40,7 @@ jobs:
       - name: Acceptance tests
         run: make testacc-real
         env:
+          RESEND_ACC_REAL: "1"
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_TEST_DOMAIN: ${{ secrets.RESEND_TEST_DOMAIN }}
       # Delete tfacc-* leftovers from failed or cancelled runs.
@@ -47,4 +48,5 @@ jobs:
         if: always()
         run: make sweep
         env:
+          RESEND_ACC_REAL: "1"
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
