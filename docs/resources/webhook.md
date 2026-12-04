@@ -2,18 +2,18 @@
 page_title: "resend_webhook Resource - resend"
 subcategory: "Webhooks"
 description: |-
-  Manages a webhook: an HTTPS endpoint Resend calls for the events you subscribe it to. The signing_secret is returned only on create or rotation, so it is kept in state (sensitive) and is null after import; see the secrets and state guide.
+  Manages a webhook: an HTTPS endpoint Resend calls for the events you subscribe it to. The signing_secret is read from Resend (including after an import, or a rotation outside Terraform) and kept in state as a sensitive value; see the secrets and state guide.
 ---
 
 # resend_webhook (Resource)
 
-Manages a webhook: an HTTPS endpoint Resend calls for the events you subscribe it to. The `signing_secret` is returned only on create or rotation, so it is kept in state (sensitive) and is null after import; see the secrets and state guide.
+Manages a webhook: an HTTPS endpoint Resend calls for the events you subscribe it to. The `signing_secret` is read from Resend (including after an import, or a rotation outside Terraform) and kept in state as a sensitive value; see the secrets and state guide.
 
 ## Example Usage
 
 ```terraform
-# Receive delivery problems at an HTTPS endpoint. The signing secret is stored
-# in state (sensitive).
+# Receive delivery events, including bounces and complaints, at an HTTPS
+# endpoint. The signing secret is stored in state (sensitive).
 resource "resend_webhook" "events" {
   endpoint = "https://example.com/resend/webhooks"
   events   = ["email.delivered", "email.bounced", "email.complained"]
@@ -36,7 +36,7 @@ output "webhook_signing_secret" {
 
 ## The signing secret
 
-Resend returns the signing secret only on creation and rotation. It is saved in `signing_secret`, which is sensitive but **stored in plain text in state** ([secrets and state guide](../guides/secrets-and-state)).
+The provider reads the signing secret from Resend on create, rotation and every refresh, so a secret rotated outside Terraform (in the dashboard or through the API) replaces the one in state at the next refresh. It is saved in `signing_secret`, which is sensitive but **stored in plain text in state** ([secrets and state guide](../guides/secrets-and-state)).
 
 To rotate, change `rotate_signing_secret_trigger` to any other value. The webhook is updated in place and the new secret replaces the old one in state. Setting the trigger on a new webhook rotates nothing. The old secret stops working at once. If the rotation fails, the apply fails, other changes stay saved, and the next apply rotates again. The [webhooks guide](../guides/webhooks) shows handing the secret to a secret store, rotating it there in the same apply, and replaying missed events.
 
@@ -61,7 +61,7 @@ To rotate, change `rotate_signing_secret_trigger` to any other value. The webhoo
 
 - `created_at` (String) When the webhook was created, as the API returns it (for example `2023-04-06T23:09:49.093947+00:00`).
 - `id` (String) The ID of the webhook, assigned by Resend.
-- `signing_secret` (String, Sensitive) The `whsec_` secret Resend signs events with, to verify requests. Returned only on create or rotation (see `rotate_signing_secret_trigger`), so it is kept from state and null after import. Stored in state in plain text: protect your state.
+- `signing_secret` (String, Sensitive) The `whsec_` secret Resend signs events with, to verify requests. Read from Resend on every refresh, so it is set after an import and a secret rotated outside Terraform shows as a change; to rotate it from Terraform, see `rotate_signing_secret_trigger`. Stored in state in plain text: protect your state.
 
 ## Import
 
@@ -101,4 +101,4 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 terraform import resend_webhook.example 4dd369bc-aa82-4ff3-97de-514ae3000ee0
 ```
 
-Webhooks are imported by ID only (they have no name). The API never returns an existing `signing_secret`, so it is null after import; the secret Resend holds is unchanged. `rotate_signing_secret_trigger` is null after import too, so setting it rotates the secret in the next apply.
+Webhooks are imported by ID only (they have no name). The import reads the current `signing_secret`; the secret Resend holds is unchanged. `rotate_signing_secret_trigger` is null after import, so setting it rotates the secret in the next apply.

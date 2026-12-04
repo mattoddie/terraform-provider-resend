@@ -70,7 +70,7 @@ CI tests against the fake; the real API runs only when the maintainer starts `ac
 
 - real response shapes and field names (per the SDK structs and API reference), including fields present but null;
 - Resend's normalisation, such as lower-casing emails and addresses;
-- create-only fields (`token`, `signing_secret`) never returned on GET or list;
+- create-only fields never returned on GET or list (an API key's `token`), and fields only GET returns (a webhook's `signing_secret`);
 - error codes and bodies (`{"statusCode", "name", "message"}`): 404 missing, 409 duplicate, 422 invalid;
 - cursor pagination with `limit`, `after` and `before`, including the 422 for invalid combinations;
 - rate limiting with `retry-after`, and quota errors;

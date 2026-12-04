@@ -2,12 +2,12 @@
 page_title: "resend_contact_segment Resource - resend"
 subcategory: "Contacts"
 description: |-
-  Puts a contact in a segment. Destroying it takes the contact out of the segment; both stay. A contact removed from the segment outside Terraform is added back on the next apply. Import with <contact_id>/<segment_id> (the contact may be given by email) or by identity.
+  Puts a contact in a segment. Destroying it takes the contact out of the segment; both stay. A contact removed from the segment outside Terraform is added back on the next apply. Creating it for a contact already in the segment is an error, so Terraform never takes over (and later removes) a membership it did not create: import it instead, with <contact_id>/<segment_id> (the contact may be given by email) or by identity.
 ---
 
 # resend_contact_segment (Resource)
 
-Puts a contact in a segment. Destroying it takes the contact out of the segment; both stay. A contact removed from the segment outside Terraform is added back on the next apply. Import with `<contact_id>/<segment_id>` (the contact may be given by email) or by identity.
+Puts a contact in a segment. Destroying it takes the contact out of the segment; both stay. A contact removed from the segment outside Terraform is added back on the next apply. Creating it for a contact already in the segment is an error, so Terraform never takes over (and later removes) a membership it did not create: import it instead, with `<contact_id>/<segment_id>` (the contact may be given by email) or by identity.
 
 ## Example Usage
 

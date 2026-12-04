@@ -191,7 +191,7 @@ func TestAccContact_propertiesValidation(t *testing.T) {
 }
 
 func TestAccContact_update(t *testing.T) {
-	email, renamed, prefix := testEmail(t), testEmail(t), propertyPrefix(t)
+	renamed, prefix := testEmail(t), propertyPrefix(t)
 	props := propertiesConfig(prefix)
 	sameID := statecheck.CompareValue(compare.ValuesSame())
 	step := func(cfg string, checks ...statecheck.StateCheck) resource.TestStep {
@@ -208,12 +208,9 @@ func TestAccContact_update(t *testing.T) {
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config:            props + contactConfig(email, `  first_name = "Ada"`),
+				Config:            props + contactConfig(renamed, `  first_name = "Ada"`),
 				ConfigStateChecks: []statecheck.StateCheck{sameID.AddStateValue(contactAddr, tfjsonpath.New("id"))},
 			},
-			// The email changes in place.
-			step(contactConfig(renamed, `  first_name = "Ada"`),
-				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(renamed))),
 			step(contactConfig(renamed, `
   first_name   = "Grace"
   last_name    = "Hopper"
@@ -245,8 +242,110 @@ func TestAccContact_update(t *testing.T) {
 				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("properties"), knownvalue.ObjectExact(map[string]knownvalue.Check{
 					prefix + "_age": num("37"),
 				}))),
+			// Removing properties altogether stops managing them; the
+			// contact keeps its values.
 			step(contactConfig(renamed, `  unsubscribed = false`),
-				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("properties"), knownvalue.Null())),
+				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("properties"), knownvalue.Null()),
+				acctest.CheckFunc(func() error {
+					if !acctest.UsingFake() {
+						return nil
+					}
+					return fakeHasProperty(t, renamed, prefix+"_age", float64(37))
+				})),
+		},
+	})
+}
+
+// fakeHasProperty reports an error unless the fake's contact with the email
+// has the property key set to want.
+func fakeHasProperty(t *testing.T, email, key string, want any) error {
+	t.Helper()
+	c, _ := acctest.Fake().Collection(fakeresend.ContactsCollection).Get(fakeContactID(t, email))
+	props, _ := c["properties"].(map[string]any)
+	if props[key] != want {
+		return fmt.Errorf("property %s = %v, want %v (properties %v)", key, props[key], want, props)
+	}
+	return nil
+}
+
+// TestAccContact_importWithoutProperties checks that a contact imported
+// with every property in state, then applied with a configuration that
+// omits properties, keeps its properties.
+func TestAccContact_importWithoutProperties(t *testing.T) {
+	acctest.SkipIfReal(t, "seeds the contact to import in the fake")
+	email := testEmail(t)
+	cfg := contactConfig(email, `  first_name = "Theirs"`)
+	var id string
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				PreConfig: func() {
+					id = acctest.Fake().Collection(fakeresend.ContactsCollection).Create(map[string]any{
+						"email": email, "first_name": "Theirs", "last_name": nil, "unsubscribed": false,
+						"properties": map[string]any{"plan": "pro"}, "created_at": "2026-01-01 00:00:00+00",
+					})
+				},
+				Config:             cfg,
+				ResourceName:       contactAddr,
+				ImportState:        true,
+				ImportStateKind:    resource.ImportCommandWithID,
+				ImportStateIdFunc:  func(*terraform.State) (string, error) { return id, nil },
+				ImportStatePersist: true,
+			},
+			{
+				Config: cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply:             contactUpdate,
+					PostApplyPostRefresh: emptyPlan,
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("properties"), knownvalue.Null()),
+					acctest.CheckFunc(func() error { return fakeHasProperty(t, email, "plan", "pro") }),
+				},
+			},
+		},
+	})
+}
+
+// TestAccContact_replaceEmail checks that changing the email replaces the
+// contact (Resend's update API takes no email), and that a case-only change
+// is an in-place update.
+func TestAccContact_replaceEmail(t *testing.T) {
+	email, renamed := testEmail(t), testEmail(t)
+	differentID := statecheck.CompareValue(compare.ValuesDiffer())
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:            contactConfig(email, `  first_name = "Ada"`),
+				ConfigStateChecks: []statecheck.StateCheck{differentID.AddStateValue(contactAddr, tfjsonpath.New("id"))},
+			},
+			{
+				// A case-only change is an in-place update, not a replacement.
+				Config: contactConfig(strings.ToUpper(email), `  first_name = "Ada"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply:             contactUpdate,
+					PostApplyPostRefresh: emptyPlan,
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(strings.ToUpper(email))),
+				},
+			},
+			{
+				Config: contactConfig(renamed, `  first_name = "Ada"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply:             contactReplace,
+					PostApplyPostRefresh: emptyPlan,
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					differentID.AddStateValue(contactAddr, tfjsonpath.New("id")),
+					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(renamed)),
+					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("first_name"), str("Ada")),
+				},
+			},
 		},
 	})
 }

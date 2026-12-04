@@ -200,12 +200,12 @@ Some values cannot be read back from Resend:
 | Resource | After import |
 |---|---|
 | `resend_api_key` | `token` is null for good; `permission` and `domain_id` are null. Setting `permission` only records it; setting `domain_id` replaces the key. |
-| `resend_webhook` | `signing_secret` is null until you rotate it with `rotate_signing_secret_trigger`. |
+| `resend_webhook` | `rotate_signing_secret_trigger` is null, so setting it rotates the secret in the next apply. `signing_secret` holds the current secret. |
 | `resend_domain` | `tls`, `custom_return_path` and `dns_provider` are null. |
 | `resend_template` | `publish` is `true`. |
-| `resend_contact` | `properties` has every property the contact has. A property you delete from the block is cleared at Resend by the apply, so keep every property whose value should stay. |
+| `resend_contact` | `properties` has every property the contact has. Leaving `properties` out leaves them all alone; a property you delete from a `properties` block you keep is cleared at Resend by the apply. |
 
-See [Secrets and state](secrets-and-state) for what a null `token` or `signing_secret` means.
+See [Secrets and state](secrets-and-state) for what a null `token` means.
 
 ## 5. Plan and apply
 

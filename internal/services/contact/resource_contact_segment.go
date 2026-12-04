@@ -2,6 +2,7 @@ package contact
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -47,8 +48,9 @@ func (r *contactSegmentResource) Schema(_ context.Context, _ resource.SchemaRequ
 		Version: 0,
 		MarkdownDescription: "Puts a contact in a segment. Destroying it takes the contact out of the " +
 			"segment; both stay. A contact removed from the segment outside Terraform is added back on the " +
-			"next apply. Import with `<contact_id>/<segment_id>` (the contact may be given by email) or by " +
-			"identity.",
+			"next apply. Creating it for a contact already in the segment is an error, so Terraform never " +
+			"takes over (and later removes) a membership it did not create: import it instead, with " +
+			"`<contact_id>/<segment_id>` (the contact may be given by email) or by identity.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "`<contact_id>/<segment_id>`.",
@@ -79,8 +81,8 @@ func (r *contactSegmentResource) Configure(_ context.Context, req resource.Confi
 	r.client = clients.FromResource(req.ProviderData, &resp.Diagnostics)
 }
 
-// Create adds the contact to the segment. Every attribute is known from the
-// configuration, so nothing is read back.
+// Create adds the contact to the segment, unless it is in it already. Every
+// attribute is known from the configuration, so nothing is read back.
 func (r *contactSegmentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan contactSegmentModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -88,6 +90,19 @@ func (r *contactSegmentResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 	cid, sid := plan.ContactID.ValueString(), plan.SegmentID.ValueString()
+	// Never take over an existing membership: only an import does. The add
+	// itself succeeds for a contact already in the segment.
+	in, err := r.inSegment(ctx, cid, sid)
+	if err != nil {
+		tfx.AddError(&resp.Diagnostics, "Checking whether the contact is in the segment", err)
+		return
+	}
+	if in {
+		resp.Diagnostics.AddError("Contact already in segment",
+			fmt.Sprintf("Contact %s is already in segment %s. To manage the membership with Terraform, import it: "+
+				"terraform import resend_contact_segment.<name> %s", cid, sid, pairID(cid, sid)))
+		return
+	}
 	if _, err := r.client.SDK.Contacts.Segments.AddWithContext(ctx, &resend.AddContactSegmentRequest{
 		ContactId: url.PathEscape(cid), SegmentId: url.PathEscape(sid),
 	}); err != nil {
@@ -108,10 +123,7 @@ func (r *contactSegmentResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 	cid, sid := state.ContactID.ValueString(), state.SegmentID.ValueString()
-	segments, err := tfx.ListAll(ctx, func(ctx context.Context, opts *resend.ListOptions) ([]resend.Segment, bool, error) {
-		resp, err := r.client.SDK.Contacts.Segments.ListWithOptions(ctx, &resend.ListContactSegmentsRequest{ContactId: url.PathEscape(cid)}, opts)
-		return resp.Data, resp.HasMore, err
-	}, func(s resend.Segment) string { return s.Id })
+	found, err := r.inSegment(ctx, cid, sid)
 	if err != nil {
 		if resendx.IsNotFound(err) {
 			removePair(ctx, resp, "segment_id", cid, sid)
@@ -120,10 +132,6 @@ func (r *contactSegmentResource) Read(ctx context.Context, req resource.ReadRequ
 		tfx.AddError(&resp.Diagnostics, "Reading the contact's segments", err)
 		return
 	}
-	found := false
-	for _, s := range segments {
-		found = found || s.Id == sid
-	}
 	if !found {
 		removePair(ctx, resp, "segment_id", cid, sid)
 		return
@@ -131,6 +139,24 @@ func (r *contactSegmentResource) Read(ctx context.Context, req resource.ReadRequ
 	state.ID = types.StringValue(pairID(cid, sid))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	setPairIdentity(ctx, resp.Identity, "segment_id", cid, sid, &resp.Diagnostics)
+}
+
+// inSegment lists the contact's segments and reports whether sid is one. A
+// missing contact is a not-found error.
+func (r *contactSegmentResource) inSegment(ctx context.Context, cid, sid string) (bool, error) {
+	segments, err := tfx.ListAll(ctx, func(ctx context.Context, opts *resend.ListOptions) ([]resend.Segment, bool, error) {
+		resp, err := r.client.SDK.Contacts.Segments.ListWithOptions(ctx, &resend.ListContactSegmentsRequest{ContactId: url.PathEscape(cid)}, opts)
+		return resp.Data, resp.HasMore, err
+	}, func(s resend.Segment) string { return s.Id })
+	if err != nil {
+		return false, err
+	}
+	for _, s := range segments {
+		if s.Id == sid {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Update is never called with a change: both attributes force replacement.

@@ -42,13 +42,13 @@ resource "resend_contact" "qa" {
 
 ### Required
 
-- `email` (String) The contact's email address, unique in the account. Resend stores it lower-cased; a value differing only in case is the same address. Updated in place. It can also be used to import the contact.
+- `email` (String) The contact's email address, unique in the account. Resend stores it lower-cased; a value differing only in case is the same address. **Changing it, other than its case, forces a new contact**, as Resend's update API does not take an email: the new contact has a new `id`, so `resend_contact_segment` and `resend_contact_topic_subscription` resources that reference it are replaced too, and segment memberships and topic subscriptions made outside Terraform are lost. It can also be used to import the contact.
 
 ### Optional
 
 - `first_name` (String) The contact's first name. Updated in place; removing it clears it.
 - `last_name` (String) The contact's last name. Updated in place; removing it clears it.
-- `properties` (Dynamic) The contact's custom properties: an object (or map) from property key to a string or number, such as `{ city = "London", age = 36 }`. Each key must be a contact property defined in the account (see `resend_contact_property`), and each value must suit its type: give a `number` property `36`, not `"36"`. The attribute is dynamically typed so values can mix strings and numbers. **Only the keys you configure are managed:** other properties on the contact (set elsewhere, or fallback values Resend reports) are ignored, and omitting `properties` leaves them all alone. A configured property changed outside Terraform shows as a change to revert. Updated in place; a key removed from the configuration is removed from the contact. After an import every property is read, so the first plan may propose removing those you do not list.
+- `properties` (Dynamic) The contact's custom properties: an object (or map) from property key to a string or number, such as `{ city = "London", age = 36 }`. Each key must be a contact property defined in the account (see `resend_contact_property`), and each value must suit its type: give a `number` property `36`, not `"36"`. The attribute is dynamically typed so values can mix strings and numbers. **Only the keys you configure are managed:** other properties on the contact (set elsewhere, or fallback values Resend reports) are ignored. A configured property changed outside Terraform shows as a change to revert. Updated in place; a key removed from `properties` is removed from the contact. Omitting `properties` altogether, or removing it, manages none and leaves every property on the contact as it is. After an import every property is read; if the configuration omits `properties`, the first plan shows it changing to null, which changes nothing in Resend.
 - `unsubscribed` (Boolean) Whether the contact is unsubscribed from all broadcasts. Resend's default is `false`. Updated in place. Removing it keeps the current value; if the contact unsubscribes themselves, that shows as a change to revert.
 
 ### Read-Only

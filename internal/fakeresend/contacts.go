@@ -54,7 +54,9 @@ type topicSubscription struct {
 //   - properties must exist and match their type (422); GET returns set ones
 //     as {key: {value, type}}; list items carry none;
 //   - PATCH changes present fields: null clears first_name, last_name or a
-//     property;
+//     property. The API reference lists no email for PATCH; whether Resend
+//     ignores or rejects one is unconfirmed, so the fake rejects it (422) to
+//     catch a provider that relies on it;
 //   - deleting a contact removes its memberships and subscriptions;
 //   - POST/DELETE /contacts/{id}/segments/{segment_id} add and remove a
 //     membership; GET /contacts/{id}/segments lists them;
@@ -351,16 +353,8 @@ func updateContact(w http.ResponseWriter, r *http.Request, s *Server) {
 		return
 	}
 	if b.Email != nil {
-		email := strings.ToLower(*b.Email)
-		if !validEmail(email) {
-			validationError("Invalid `email` field.").Write(w)
-			return
-		}
-		if emailTaken(s, email, id) {
-			WriteError(w, http.StatusConflict, "invalid_idempotent_request", "A contact with this email already exists.")
-			return
-		}
-		c["email"] = email
+		validationError("The `email` field cannot be updated.").Write(w)
+		return
 	}
 	for field, rawName := range map[string]json.RawMessage{"first_name": b.FirstName, "last_name": b.LastName} {
 		if len(rawName) == 0 {
@@ -409,6 +403,14 @@ func listContactSegments(w http.ResponseWriter, r *http.Request, s *Server, idOr
 	WriteList(w, r, items)
 }
 
+// listContactTopics lists the topics the contact has a subscription record
+// for: those set at create, by PATCH .../topics or by an import. Assumption,
+// unconfirmed against the real API: Resend's reference does not say whether
+// topics the contact never set (still at their default_subscription), or
+// private topics, are listed. The fake leaves out the unset ones and lists
+// private ones like any other. If Resend instead omits topics whose
+// subscription equals the default, resend_contact_topic_subscription.Read
+// would drop such a resource from state and recreate it on every apply.
 func listContactTopics(w http.ResponseWriter, r *http.Request, s *Server, idOrEmail string) {
 	cid, _, ok := findContact(s, idOrEmail)
 	if !ok {

@@ -33,8 +33,9 @@ func (l *webhookListResource) Metadata(_ context.Context, req resource.MetadataR
 func (l *webhookListResource) ListResourceConfigSchema(_ context.Context, _ list.ListResourceSchemaRequest, resp *list.ListResourceSchemaResponse) {
 	resp.Schema = listschema.Schema{
 		MarkdownDescription: "Lists every webhook for `terraform query` to generate `import` blocks. " +
-			"`include_resource = true` needs no extra requests; `signing_secret` and " +
-			"`rotate_signing_secret_trigger` are null, as after an import.",
+			"`include_resource = true` needs no extra requests; `signing_secret` is null (list items do " +
+			"not carry it; the refresh after an import reads it) and `rotate_signing_secret_trigger` is null, as " +
+			"after an import.",
 	}
 }
 
