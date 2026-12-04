@@ -11,7 +11,7 @@ description: |-
 | Value | Where | Notes |
 |---|---|---|
 | `token` | `resend_api_key` resource | The API key itself, returned only when the key is created. |
-| `signing_secret` | `resend_webhook` resource | Verifies webhook payloads. Changing `rotate_signing_secret_trigger` rotates it. |
+| `signing_secret` | `resend_webhook` resource and data source | Verifies webhook payloads. Read from Resend on every refresh. Changing `rotate_signing_secret_trigger` rotates it. |
 | `html`, `text` | `resend_email` and `resend_received_email` data sources | Email bodies, which often hold magic links, one-time codes or password-reset URLs. |
 | `request_body`, `response_body` | `resend_log` data source | Requests can hold email content and personal data; responses can hold a new API key's token or a webhook's signing secret. |
 | `token` | `resend_api_key` ephemeral resource | Not stored. |
@@ -20,10 +20,10 @@ description: |-
 
 The stored attributes are sensitive, which hides them in plan and apply output, but **they are stored in plain text in the state file** and in saved plan files.
 
-## Import leaves secrets null
+## Secrets after import
 
 - **API keys** (imported by ID; names are not unique): `token`, `permission` and `domain_id` are null, as the API never returns them. Replace the key (`terraform apply -replace=...`) if Terraform must hold a token. Check the key's real permission in the dashboard before setting `permission`: Terraform cannot detect a mismatch.
-- **Webhooks**: `signing_secret` is null until you rotate it by changing `rotate_signing_secret_trigger`. Import leaves the secret Resend holds unchanged.
+- **Webhooks**: `signing_secret` is read from Resend, so it holds the current secret after import. `rotate_signing_secret_trigger` is null, so setting it rotates the secret in the next apply.
 
 Make sure nothing in your configuration needs these values for imported objects.
 

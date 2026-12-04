@@ -23,10 +23,11 @@ type webhookBody struct {
 
 // registerWebhooks serves the webhook endpoints, modelling the real API:
 //
-//   - POST /webhooks returns only {object, id, signing_secret}; the secret
-//     (whsec_...) is in no GET;
+//   - POST /webhooks returns only {object, id, signing_secret};
 //   - POST /webhooks/{id}/signing-secret/rotate returns a new secret;
-//   - GET and list items carry {id, created_at, status, endpoint, events};
+//   - list items carry {id, created_at, status, endpoint, events}; GET adds
+//     the current signing_secret (whsec_...), as the API reference's
+//     Retrieve Webhook response and the SDK's Webhook struct show;
 //     status is enabled (default) or disabled, set only by PATCH;
 //   - PATCH /webhooks/{id} changes endpoint, events and status and returns
 //     {object, id};
@@ -53,6 +54,7 @@ func registerWebhooks(s *Server) {
 		}
 		view := webhookView(h)
 		view["object"] = "webhook"
+		view["signing_secret"] = h["signing_secret"]
 		WriteJSON(w, http.StatusOK, view)
 	})
 	s.Handle(http.MethodPatch, "/webhooks/{id}", updateWebhook)
@@ -130,7 +132,7 @@ func (s *Server) SeedWebhookEvent(webhookID, eventID, eventType string) bool {
 	return true
 }
 
-// webhookView is the webhook as GET and list return it, without the secret.
+// webhookView is the webhook as a list item, without the secret.
 func webhookView(h map[string]any) map[string]any {
 	return map[string]any{
 		"id":         h["id"],

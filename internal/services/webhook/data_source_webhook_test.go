@@ -18,10 +18,13 @@ func TestAccWebhookDataSource_basic(t *testing.T) {
 	same := compare.ValuesSame()
 	var checks []statecheck.StateCheck
 	for _, ds := range []string{"data.resend_webhook.by_id", "data.resend_webhook.by_endpoint"} {
-		for _, attr := range []string{"id", "endpoint", "events", "enabled", "created_at"} {
+		for _, attr := range []string{"id", "endpoint", "events", "enabled", "created_at", "signing_secret"} {
 			checks = append(checks, statecheck.CompareValuePairs(hookAddr, tfjsonpath.New(attr), ds, tfjsonpath.New(attr), same))
 		}
-		checks = append(checks, statecheck.ExpectKnownValue(ds, tfjsonpath.New("enabled"), knownvalue.Bool(false)))
+		checks = append(checks,
+			statecheck.ExpectKnownValue(ds, tfjsonpath.New("enabled"), knownvalue.Bool(false)),
+			statecheck.ExpectKnownValue(ds, tfjsonpath.New("signing_secret"), knownvalue.StringRegexp(secretPattern)),
+			statecheck.ExpectSensitiveValue(ds, tfjsonpath.New("signing_secret")))
 	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },

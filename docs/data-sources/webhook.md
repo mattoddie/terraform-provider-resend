@@ -2,12 +2,12 @@
 page_title: "resend_webhook Data Source - resend"
 subcategory: "Webhooks"
 description: |-
-  Looks up a webhook by id or endpoint (exactly one). Resend never returns the signing secret on read, so there is none here.
+  Looks up a webhook by id or endpoint (exactly one), including its signing secret, which is stored in state in plain text.
 ---
 
 # resend_webhook (Data Source)
 
-Looks up a webhook by `id` or `endpoint` (exactly one). Resend never returns the signing secret on read, so there is none here.
+Looks up a webhook by `id` or `endpoint` (exactly one), including its signing secret, which is stored in state in plain text.
 
 ## Example Usage
 
@@ -40,3 +40,4 @@ output "webhook_events" {
 - `created_at` (String) When the webhook was created, as the API returns it.
 - `enabled` (Boolean) Whether the webhook's status is `enabled`.
 - `events` (Set of String) The events the webhook receives.
+- `signing_secret` (String, Sensitive) The `whsec_` secret Resend signs the webhook's events with, to verify requests; null if Resend does not return it. Sensitive, but stored in state in plain text: protect your state.

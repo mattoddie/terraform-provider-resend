@@ -22,17 +22,22 @@ const (
 	statusDisabled = "disabled"
 )
 
-// hook is a webhook as every endpoint returns it: all but the signing secret.
+// hook is a webhook as GET and list return it. SigningSecret is empty for a
+// list item, which does not carry it.
 type hook struct {
-	ID        string
-	CreatedAt string
-	Status    string
-	Endpoint  string
-	Events    []string
+	ID            string
+	CreatedAt     string
+	Status        string
+	Endpoint      string
+	Events        []string
+	SigningSecret string
 }
 
 func hookFromWebhook(h *resend.Webhook) hook {
-	return hook{ID: h.Id, CreatedAt: h.CreatedAt, Status: h.Status, Endpoint: h.Endpoint, Events: h.Events}
+	return hook{
+		ID: h.Id, CreatedAt: h.CreatedAt, Status: h.Status, Endpoint: h.Endpoint, Events: h.Events,
+		SigningSecret: h.SigningSecret,
+	}
 }
 
 func hookFromList(h resend.WebhookInList) hook {
