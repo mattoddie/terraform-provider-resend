@@ -23,7 +23,7 @@ All notable changes to this provider are recorded here. The format follows [Keep
 
 ### Events and automations
 
-- `resend_event_send` takes `idempotency_key`. It defaults to a hash of the request, so the same event for the same contact and payload sent again within 24 hours is not sent twice, and the provider can safely retry the send after server or network errors.
+- `resend_event_send` takes an optional `idempotency_key` to send an event at most once: a repeat with the same key within 24 hours starts no new runs and is reported with a warning. Without a key every invocation still sends the event, and the provider now retries a send after server or network errors without sending it twice.
 - New `resend_automation_run_cancel` action cancels one automation run.
 
 ### Suppressions

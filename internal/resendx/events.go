@@ -21,9 +21,11 @@ func (c *Client) GetEvent(ctx context.Context, idOrName string) (resend.Event, e
 
 // SendEvent sends an event with POST /events/send. body is the JSON request,
 // sent as is; key is the Idempotency-Key (sent when not empty), with which
-// the transport can retry safely. The SDK's Send takes no key.
-func (c *Client) SendEvent(ctx context.Context, body json.RawMessage, key string) error {
-	return c.doWithKey(ctx, "events/send", body, key, nil)
+// the transport can retry safely. The SDK's Send takes no key. It returns the
+// response, whose body is already closed, so callers can read headers such
+// as Idempotent-Replayed.
+func (c *Client) SendEvent(ctx context.Context, body json.RawMessage, key string) (*http.Response, error) {
+	return c.postWithKey(ctx, "events/send", body, key, nil)
 }
 
 // UpdateEventRequest is the body of PATCH /events/{id}. Unlike the SDK's it

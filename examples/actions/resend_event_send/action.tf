@@ -9,12 +9,13 @@ action "resend_event_send" "test_signup" {
   }
 }
 
-# Send the event once, for example to try out an automation:
+# Send the event, for example to try out an automation:
 #   terraform apply -invoke=action.resend_event_send.test_signup
-# Invoking it again with the same payload within 24 hours starts no new runs.
+# Each invocation sends it again and can start new runs.
 
 # An event from your own system: the key that identifies it there makes sure
-# it starts the automation once, even if the action runs again.
+# it starts the automation once. Invoked again within 24 hours, the action
+# warns that Resend already accepted the key and starts no new runs.
 action "resend_event_send" "order_paid" {
   config {
     event           = "order.paid"

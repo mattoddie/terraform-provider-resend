@@ -44,12 +44,18 @@ func (c *Client) SendEmailBatch(ctx context.Context, body json.RawMessage, key s
 }
 
 func (c *Client) doWithKey(ctx context.Context, path string, body json.RawMessage, key string, out any) error {
+	_, err := c.postWithKey(ctx, path, body, key, out)
+	return err
+}
+
+// postWithKey is doWithKey returning the response, whose headers (such as
+// Idempotent-Replayed) stay readable after its body is consumed.
+func (c *Client) postWithKey(ctx context.Context, path string, body json.RawMessage, key string, out any) (*http.Response, error) {
 	req, err := c.sdk.NewRequestWithOptions(ctx, http.MethodPost, path, body, &resend.SendEmailOptions{IdempotencyKey: key})
 	if err != nil {
-		return fmt.Errorf("building POST %s request: %w", path, err)
+		return nil, fmt.Errorf("building POST %s request: %w", path, err)
 	}
-	_, err = c.sdk.Perform(req, out)
-	return err
+	return c.sdk.Perform(req, out)
 }
 
 // Email is GET /emails/{id}. The SDK's lacks scheduled_at and tags and cannot
