@@ -30,10 +30,10 @@ type webhookDataSource struct {
 }
 
 type webhookDataSourceModel struct {
-	ID        types.String `tfsdk:"id"`
-	Endpoint  types.String `tfsdk:"endpoint"`
-	Events    types.Set    `tfsdk:"events"`
-	Enabled   types.Bool   `tfsdk:"enabled"`
+	ID            types.String `tfsdk:"id"`
+	Endpoint      types.String `tfsdk:"endpoint"`
+	Events        types.Set    `tfsdk:"events"`
+	Enabled       types.Bool   `tfsdk:"enabled"`
 	CreatedAt     types.String `tfsdk:"created_at"`
 	SigningSecret types.String `tfsdk:"signing_secret"`
 }
@@ -139,10 +139,10 @@ func (d *webhookDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	}
 	h := hookFromWebhook(w)
 	state := webhookDataSourceModel{
-		ID:        types.StringValue(h.ID),
-		Endpoint:  types.StringValue(h.Endpoint),
-		Events:    eventsSet(h.Events),
-		Enabled:   h.enabled(&resp.Diagnostics),
+		ID:            types.StringValue(h.ID),
+		Endpoint:      types.StringValue(h.Endpoint),
+		Events:        eventsSet(h.Events),
+		Enabled:       h.enabled(&resp.Diagnostics),
 		CreatedAt:     types.StringValue(h.CreatedAt),
 		SigningSecret: tfx.StringOrNull(h.SigningSecret),
 	}
