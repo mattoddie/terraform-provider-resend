@@ -25,7 +25,7 @@ func ListResources() []func() list.ListResource {
 
 // Actions returns the area's actions.
 func Actions() []func() action.Action {
-	return []func() action.Action{NewAutomationStopAction, NewAutomationDuplicateAction}
+	return []func() action.Action{NewAutomationStopAction, NewAutomationDuplicateAction, NewAutomationRunCancelAction}
 }
 
 // EphemeralResources returns the area's ephemeral resources.

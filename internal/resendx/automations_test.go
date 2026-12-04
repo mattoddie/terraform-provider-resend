@@ -70,3 +70,15 @@ func TestAutomation_RawStepsRoundTrip(t *testing.T) {
 		t.Errorf("GET %s, automation = %+v", path, a)
 	}
 }
+
+func TestCancelAutomationRun_EscapesPath(t *testing.T) {
+	var method, path, sent string
+	c := topicClient(t, `{"object":"automation_run","id":"r/1","status":"cancelled"}`, &method, &path, &sent)
+	status, err := c.CancelAutomationRun(context.Background(), "a 1", "r/1")
+	if err != nil || status != "cancelled" {
+		t.Fatalf("status = %q, err = %v", status, err)
+	}
+	if method != "POST" || path != "/automations/a%201/runs/r%2F1/cancel" || sent != "" {
+		t.Errorf("request = %s %s body %q", method, path, sent)
+	}
+}

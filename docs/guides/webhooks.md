@@ -63,8 +63,14 @@ resource "aws_secretsmanager_secret_version" "resend_webhook" {
   secret_string_wo_version = var.signing_secret_version
 }
 
+# The failed deliveries among the webhook's 100 newest events.
+data "resend_webhook_events" "failed" {
+  webhook_id = resend_webhook.app.id
+  status     = ["failed"]
+}
+
 # Delivers one event to the endpoint again, for example after the
-# application was down:
+# application was down (event IDs from the failed_event_ids output):
 #   terraform apply -invoke=action.resend_webhook_event_replay.missed -var replay_event_id=<event ID>
 action "resend_webhook_event_replay" "missed" {
   config {
@@ -75,6 +81,10 @@ action "resend_webhook_event_replay" "missed" {
 
 output "webhook_id" {
   value = resend_webhook.app.id
+}
+
+output "failed_event_ids" {
+  value = data.resend_webhook_events.failed.events[*].id
 }
 
 output "signing_secret_arn" {
@@ -105,6 +115,8 @@ output "webhook_signing_secret" {
 terraform output -raw webhook_signing_secret
 ```
 
+A configuration that does not manage the webhook, or must not store the secret, can read it with the ephemeral `resend_webhook` resource instead, which keeps it out of that configuration's state and plan files ([Keeping a webhook signing secret out of state](secrets-and-state#keeping-a-webhook-signing-secret-out-of-state)).
+
 Resend signs each request in the `svix-id`, `svix-timestamp` and `svix-signature` headers; Resend's SDKs check them (for example `Webhooks.Verify` in the Go SDK). Reject requests that fail.
 
 ## Rotating the secret
@@ -121,22 +133,20 @@ terraform apply -var endpoint=https://app.example.com/webhooks/resend -var signi
 
 ## Replaying missed events
 
-Resend records failed deliveries. Find them in the dashboard or with the API; each event has an `id`, a `type` and a `status` (`pending`, `attempting`, `success` or `failed`):
+Resend records every delivery. The `resend_webhook_events` data source lists the webhook's newest events, each with an `id`, a `type` and a `status` (`pending`, `attempting`, `success` or `failed`); in the scenario it keeps the failed ones, and the `failed_event_ids` output shows their IDs as of the last apply (`terraform apply -refresh-only` updates it):
 
 ```shell
-curl -s -H "Authorization: Bearer $RESEND_API_KEY" \
-  "https://api.resend.com/webhooks/$(terraform output -raw webhook_id)/events" |
-  jq -r '.data[] | select(.status == "failed") | .id'
+terraform output -json failed_event_ids
 ```
 
-The list is paged: when `has_more` is `true`, fetch the next page with `?after=<last id>`.
+It reads the 100 newest events by default; set `limit` (up to 1000) to look further back. To see why one failed, read it with the `resend_webhook_event` data source: its `attempts` list the status code and response body of each delivery attempt, and `payload` holds the JSON sent (sensitive, as it carries recipients' addresses).
 
 Replay one event with the `resend_webhook_event_replay` action:
 
 ```shell
 terraform apply -invoke=action.resend_webhook_event_replay.missed \
   -var endpoint=https://app.example.com/webhooks/resend \
-  -var replay_event_id=5d3b7a1e-9c2f-4b7e-8a41-0e6f3c1d2b90
+  -var replay_event_id=msg_1srOrx2ZWZBpBUvZwXKQmoEYga2
 ```
 
 Resend queues the event again and the action does not wait for the result; check its status afterwards. Every invocation delivers once more, so replay only events that were really missed, and have your handler ignore duplicates by remembering processed `svix-id`s.
@@ -144,9 +154,7 @@ Resend queues the event again and the action does not wait for the result; check
 For several events, invoke once per event:
 
 ```shell
-for id in $(curl -s -H "Authorization: Bearer $RESEND_API_KEY" \
-  "https://api.resend.com/webhooks/$(terraform output -raw webhook_id)/events" |
-  jq -r '.data[] | select(.status == "failed") | .id'); do
+for id in $(terraform output -json failed_event_ids | jq -r '.[]'); do
   terraform apply -auto-approve -invoke=action.resend_webhook_event_replay.missed \
     -var endpoint=https://app.example.com/webhooks/resend -var replay_event_id="$id"
 done

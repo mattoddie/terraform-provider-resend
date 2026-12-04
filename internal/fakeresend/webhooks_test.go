@@ -81,3 +81,52 @@ func TestWebhooks_EventReplayOnlyForOwnEvents(t *testing.T) {
 		t.Errorf("replay through another webhook: %d, want 404", resp.StatusCode)
 	}
 }
+
+func TestWebhooks_EventsAndAttempts(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, a := do(t, s, http.MethodPost, "webhooks", nil, `{"endpoint":"https://a.com","events":["email.sent"]}`)
+	_, b := do(t, s, http.MethodPost, "webhooks", nil, `{"endpoint":"https://b.com","events":["email.sent"]}`)
+	hookA, hookB := a["id"].(string), b["id"].(string)
+	s.SeedWebhookEvent(hookA, "msg_old", "email.sent")
+	s.SeedWebhookEventWith(hookA, WebhookEventSeed{
+		ID: "msg_new", Type: "email.bounced", Status: "attempting",
+		Attempts: []WebhookAttemptSeed{{HTTPStatusCode: 500, Response: "down"}, {HTTPStatusCode: 503, Response: "still down"}},
+	})
+	s.SeedWebhookEvent(hookB, "msg_other", "email.sent")
+
+	_, page := do(t, s, http.MethodGet, "webhooks/"+hookA+"/events", nil, "")
+	data := page["data"].([]any)
+	if len(data) != 2 || data[0].(map[string]any)["id"] != "msg_new" || data[1].(map[string]any)["id"] != "msg_old" {
+		t.Fatalf("events = %v, want msg_new then msg_old", data)
+	}
+	if item := data[0].(map[string]any); item["status"] != "attempting" || item["type"] != "email.bounced" || item["payload"] != nil {
+		t.Errorf("list item = %v, want status, type and no payload", item)
+	}
+	if resp, _ := do(t, s, http.MethodGet, "webhooks/"+hookA+"/events?before=msg_old", nil, ""); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("before: %d, want 422", resp.StatusCode)
+	}
+	if resp, _ := do(t, s, http.MethodGet, "webhooks/nope/events", nil, ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown webhook: %d, want 404", resp.StatusCode)
+	}
+
+	_, got := do(t, s, http.MethodGet, "webhooks/"+hookA+"/events/msg_new", nil, "")
+	if got["object"] != "webhook_event" || got["next_attempt_at"] == nil || got["attempts"] != nil {
+		t.Errorf("event = %v, want next_attempt_at set while attempting and no attempts", got)
+	}
+	if _, got := do(t, s, http.MethodGet, "webhooks/"+hookA+"/events/msg_old", nil, ""); got["next_attempt_at"] != nil {
+		t.Errorf("delivered event next_attempt_at = %v, want null", got["next_attempt_at"])
+	}
+
+	_, attempts := do(t, s, http.MethodGet, "webhooks/"+hookA+"/events/msg_new/attempts", nil, "")
+	list := attempts["data"].([]any)
+	if len(list) != 2 || list[0].(map[string]any)["response"] != "still down" {
+		t.Fatalf("attempts = %v, want the newest first", list)
+	}
+	if code := list[1].(map[string]any)["http_status_code"]; code != float64(500) {
+		t.Errorf("http_status_code = %v, want 500", code)
+	}
+	if resp, _ := do(t, s, http.MethodGet, "webhooks/"+hookB+"/events/msg_new/attempts", nil, ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("attempts through another webhook: %d, want 404", resp.StatusCode)
+	}
+}

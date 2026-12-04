@@ -57,6 +57,20 @@ type UpdateAutomationRequest struct {
 	Connections json.RawMessage `json:"connections,omitempty"`
 }
 
+// CancelAutomationRun cancels one run of an automation with POST
+// /automations/{id}/runs/{run_id}/cancel and returns the status Resend
+// reports (cancelled).
+func (c *Client) CancelAutomationRun(ctx context.Context, automationID, runID string) (string, error) {
+	var out struct {
+		Status string `json:"status"`
+	}
+	path := "automations/" + url.PathEscape(automationID) + "/runs/" + url.PathEscape(runID) + "/cancel"
+	if err := c.Do(ctx, http.MethodPost, path, nil, &out); err != nil {
+		return "", err
+	}
+	return out.Status, nil
+}
+
 // UpdateAutomation updates an automation, discarding the ({"object", "id"})
 // response.
 func (c *Client) UpdateAutomation(ctx context.Context, id string, req UpdateAutomationRequest) error {
