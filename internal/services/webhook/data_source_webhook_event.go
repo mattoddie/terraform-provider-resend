@@ -89,8 +89,10 @@ func (d *webhookEventDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Computed: true,
 			},
 			"payload": schema.StringAttribute{
-				MarkdownDescription: "The JSON body sent to the endpoint, such as `{\"type\":\"email.sent\",...}`; " +
-					"decode it with `jsondecode`. Payloads hold recipients' addresses, subjects and other personal " +
+				MarkdownDescription: "The event's payload, such as `{\"type\":\"email.sent\",...}`, as Resend " +
+					"returns it re-encoded as JSON: decode it with `jsondecode`. It is not byte-for-byte the body " +
+					"delivered to the endpoint (key order and spacing can differ), so it cannot be used to check " +
+					"a webhook signature. Payloads hold recipients' addresses, subjects and other personal " +
 					"data. Sensitive, which hides it in plan output, but stored in state in plain text: protect " +
 					"your state.",
 				Computed:  true,
