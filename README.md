@@ -1,5 +1,7 @@
 # Terraform provider for Resend
 
+![A Terraform resource for a Resend domain flowing through terraform apply into a sent email](.github/assets/banner.svg)
+
 [![Tests](https://github.com/mattoddie/terraform-provider-resend/actions/workflows/test.yml/badge.svg)](https://github.com/mattoddie/terraform-provider-resend/actions/workflows/test.yml)
 [![Terraform Registry](https://img.shields.io/badge/registry-mattoddie%2Fresend-844fba)](https://registry.terraform.io/providers/mattoddie/resend/latest)
 [![Licence: MPL-2.0](https://img.shields.io/badge/licence-MPL--2.0-blue)](LICENSE)
