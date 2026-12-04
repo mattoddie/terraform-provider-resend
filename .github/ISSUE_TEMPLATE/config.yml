@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/mattoddie/terraform-provider-resend/security/advisories/new
+    about: Report privately through a GitHub security advisory, not a public issue.
+  - name: Documentation
+    url: https://registry.terraform.io/providers/mattoddie/resend/latest/docs
+    about: Resource reference and guides on the Terraform Registry.

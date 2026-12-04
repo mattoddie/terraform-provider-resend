@@ -1,0 +1,70 @@
+{{- /*
+  Registry subcategory from the first word after "resend_". An unmatched name
+  fails tfplugindocs ("index out of range"), so new types cannot ship without
+  one. Keep in step with the other fallback templates (resources, data-sources,
+  list-resources, actions); pages with their own template set it directly.
+*/ -}}
+{{- $word := index (split .Name "_") 1 -}}
+{{- $subcategory := "" -}}
+{{- if eq .Name "resend_email_metrics" -}}{{- $subcategory = "Account" -}}
+{{- else if eq $word "domain" "domains" -}}{{- $subcategory = "Domains" -}}
+{{- else if eq $word "api" -}}{{- $subcategory = "API Keys" -}}
+{{- else if eq $word "webhook" "webhooks" -}}{{- $subcategory = "Webhooks" -}}
+{{- else if eq $word "template" "templates" -}}{{- $subcategory = "Templates" -}}
+{{- else if eq $word "topic" "topics" -}}{{- $subcategory = "Topics" -}}
+{{- else if eq $word "contact" "contacts" "segment" "segments" -}}{{- $subcategory = "Contacts" -}}
+{{- else if eq $word "broadcast" "broadcasts" -}}{{- $subcategory = "Broadcasts" -}}
+{{- else if eq $word "event" "events" "automation" "automations" -}}{{- $subcategory = "Events & Automations" -}}
+{{- else if eq $word "suppression" "suppressions" -}}{{- $subcategory = "Suppressions" -}}
+{{- else if eq $word "inbox" "inboxes" -}}{{- $subcategory = "Inboxes" -}}
+{{- else if eq $word "email" "received" -}}{{- $subcategory = "Email" -}}
+{{- else if eq $word "usage" "log" "logs" "oauth" -}}{{- $subcategory = "Account" -}}
+{{- else -}}{{- index (split "" "") 1 -}}
+{{- end -}}
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "{{ $subcategory }}"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExamples -}}
+## Example Usage
+
+{{- range .ExampleFiles }}
+
+{{ tffile . }}
+{{- end }}
+{{- end }}
+
+{{ .SchemaMarkdown | trimspace }}
+{{- if or .HasImport .HasImportIDConfig .HasImportIdentityConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+{{- end }}
+{{- if .HasImportIdentityConfig }}
+
+In Terraform v1.12.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `identity` attribute, for example:
+
+{{tffile .ImportIdentityConfigFile }}
+
+{{ .IdentitySchemaMarkdown | trimspace }}
+{{- end }}
+{{- if .HasImportIDConfig }}
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{tffile .ImportIDConfigFile }}
+{{- end }}
+{{- if .HasImport }}
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+{{codefile "shell" .ImportFile }}
+{{- end }}

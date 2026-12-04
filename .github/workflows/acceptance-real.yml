@@ -1,0 +1,50 @@
+name: Acceptance (real API)
+
+# Runs the acceptance tests against the real Resend API, then the sweepers.
+# Manual only; needs the RESEND_API_KEY (full access, test team) and
+# RESEND_TEST_DOMAIN repository secrets.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Real-API runs share one Resend team, so never run two at once.
+concurrency:
+  group: acceptance-real
+  cancel-in-progress: false
+
+env:
+  CHECKPOINT_DISABLE: "1"
+  CGO_ENABLED: "0"
+
+jobs:
+  acceptance-real:
+    name: Acceptance (real API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    # Secrets go only to the steps that need them.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: latest
+          terraform_wrapper: false
+      - name: Acceptance tests
+        run: make testacc-real
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_TEST_DOMAIN: ${{ secrets.RESEND_TEST_DOMAIN }}
+      # Delete tfacc-* leftovers from failed or cancelled runs.
+      - name: Sweepers
+        if: always()
+        run: make sweep
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
