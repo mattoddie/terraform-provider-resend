@@ -67,10 +67,6 @@ func TestContacts_PropertiesTypedAndCleared(t *testing.T) {
 	if _, got = do(t, s, http.MethodGet, path, nil, ""); got["first_name"] != nil {
 		t.Errorf("first_name = %v, want null", got["first_name"])
 	}
-	// The update API takes no email.
-	if resp, _ := do(t, s, http.MethodPatch, path, nil, `{"email":"other@example.com"}`); resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("PATCH with email = %d, want 422", resp.StatusCode)
-	}
 
 	_, list := do(t, s, http.MethodGet, "contacts", nil, "")
 	if item := list["data"].([]any)[0].(map[string]any); item["properties"] != nil {

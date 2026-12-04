@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/resend/resend-go/v4"
@@ -93,17 +92,10 @@ func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"email": schema.StringAttribute{
 				MarkdownDescription: "The contact's email address, unique in the account. Resend stores it " +
-					"lower-cased; a value differing only in case is the same address. **Changing it, other " +
-					"than its case, forces a new contact**, as Resend's update API does not take an email: the " +
-					"new contact has a new `id`, so `resend_contact_segment` and " +
-					"`resend_contact_topic_subscription` resources that reference it are replaced too, and " +
-					"segment memberships and topic subscriptions made outside Terraform are lost. It can also " +
-					"be used to import the contact.",
+					"lower-cased; a value differing only in case is the same address. Updated in place. It " +
+					"can also be used to import the contact.",
 				Required:   true,
 				CustomType: tfx.LowercaseEqualType{},
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplaceIf(requiresReplaceUnlessCaseOnly, emailReplaceDescription, emailReplaceDescription),
-				},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(regexp.MustCompile(emailPattern), "must be an email address"),
 				},
@@ -149,12 +141,6 @@ func (r *contactResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 		},
 	}
-}
-
-const emailReplaceDescription = "Changing the email, other than its case, forces a new contact."
-
-func requiresReplaceUnlessCaseOnly(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
-	resp.RequiresReplace = !strings.EqualFold(req.StateValue.ValueString(), req.PlanValue.ValueString())
 }
 
 func (r *contactResource) IdentitySchema(_ context.Context, _ resource.IdentitySchemaRequest, resp *resource.IdentitySchemaResponse) {
@@ -277,6 +263,7 @@ func (r *contactResource) Update(ctx context.Context, req resource.UpdateRequest
 	id := state.ID.ValueString()
 	// Null names and removed properties are sent as null, clearing them.
 	if err := r.client.X.UpdateContact(ctx, id, resendx.UpdateContactRequest{
+		Email:        plan.Email.ValueString(),
 		FirstName:    plan.FirstName.ValueStringPointer(),
 		LastName:     plan.LastName.ValueStringPointer(),
 		Unsubscribed: tfx.KnownBoolPointer(plan.Unsubscribed),

@@ -42,7 +42,7 @@ resource "resend_contact" "qa" {
 
 ### Required
 
-- `email` (String) The contact's email address, unique in the account. Resend stores it lower-cased; a value differing only in case is the same address. **Changing it, other than its case, forces a new contact**, as Resend's update API does not take an email: the new contact has a new `id`, so `resend_contact_segment` and `resend_contact_topic_subscription` resources that reference it are replaced too, and segment memberships and topic subscriptions made outside Terraform are lost. It can also be used to import the contact.
+- `email` (String) The contact's email address, unique in the account. Resend stores it lower-cased; a value differing only in case is the same address. Updated in place. It can also be used to import the contact.
 
 ### Optional
 

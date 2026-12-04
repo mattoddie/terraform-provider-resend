@@ -191,7 +191,7 @@ func TestAccContact_propertiesValidation(t *testing.T) {
 }
 
 func TestAccContact_update(t *testing.T) {
-	renamed, prefix := testEmail(t), propertyPrefix(t)
+	email, renamed, prefix := testEmail(t), testEmail(t), propertyPrefix(t)
 	props := propertiesConfig(prefix)
 	sameID := statecheck.CompareValue(compare.ValuesSame())
 	step := func(cfg string, checks ...statecheck.StateCheck) resource.TestStep {
@@ -208,9 +208,12 @@ func TestAccContact_update(t *testing.T) {
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config:            props + contactConfig(renamed, `  first_name = "Ada"`),
+				Config:            props + contactConfig(email, `  first_name = "Ada"`),
 				ConfigStateChecks: []statecheck.StateCheck{sameID.AddStateValue(contactAddr, tfjsonpath.New("id"))},
 			},
+			// The email changes in place.
+			step(contactConfig(renamed, `  first_name = "Ada"`),
+				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(renamed))),
 			step(contactConfig(renamed, `
   first_name   = "Grace"
   last_name    = "Hopper"
@@ -309,43 +312,35 @@ func TestAccContact_importWithoutProperties(t *testing.T) {
 	})
 }
 
-// TestAccContact_replaceEmail checks that changing the email replaces the
-// contact (Resend's update API takes no email), and that a case-only change
-// is an in-place update.
-func TestAccContact_replaceEmail(t *testing.T) {
+// TestAccContact_emailInPlace checks that changing the email, by case or to
+// another address, updates the contact in place and keeps its ID.
+func TestAccContact_emailInPlace(t *testing.T) {
 	email, renamed := testEmail(t), testEmail(t)
-	differentID := statecheck.CompareValue(compare.ValuesDiffer())
+	sameID := statecheck.CompareValue(compare.ValuesSame())
+	step := func(written string) resource.TestStep {
+		return resource.TestStep{
+			Config: contactConfig(written, `  first_name = "Ada"`),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply:             contactUpdate,
+				PostApplyPostRefresh: emptyPlan,
+			},
+			ConfigStateChecks: []statecheck.StateCheck{
+				sameID.AddStateValue(contactAddr, tfjsonpath.New("id")),
+				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(written)),
+				statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("first_name"), str("Ada")),
+			},
+		}
+	}
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config:            contactConfig(email, `  first_name = "Ada"`),
-				ConfigStateChecks: []statecheck.StateCheck{differentID.AddStateValue(contactAddr, tfjsonpath.New("id"))},
+				ConfigStateChecks: []statecheck.StateCheck{sameID.AddStateValue(contactAddr, tfjsonpath.New("id"))},
 			},
-			{
-				// A case-only change is an in-place update, not a replacement.
-				Config: contactConfig(strings.ToUpper(email), `  first_name = "Ada"`),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply:             contactUpdate,
-					PostApplyPostRefresh: emptyPlan,
-				},
-				ConfigStateChecks: []statecheck.StateCheck{
-					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(strings.ToUpper(email))),
-				},
-			},
-			{
-				Config: contactConfig(renamed, `  first_name = "Ada"`),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply:             contactReplace,
-					PostApplyPostRefresh: emptyPlan,
-				},
-				ConfigStateChecks: []statecheck.StateCheck{
-					differentID.AddStateValue(contactAddr, tfjsonpath.New("id")),
-					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("email"), str(renamed)),
-					statecheck.ExpectKnownValue(contactAddr, tfjsonpath.New("first_name"), str("Ada")),
-				},
-			},
+			step(strings.ToUpper(email)),
+			step(renamed),
 		},
 	})
 }

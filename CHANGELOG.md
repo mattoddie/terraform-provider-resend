@@ -28,7 +28,6 @@ All notable changes to this provider are recorded here. The format follows [Keep
 
 ### Contacts
 
-- Changing a contact's `email`, other than its case, replaces the contact, because Resend's update API does not take an email. Its `resend_contact_segment` and `resend_contact_topic_subscription` resources are replaced too.
 - A contact whose configuration omits `properties` keeps its properties, including on the first apply after an import. Removing `properties` altogether now leaves the values on the contact.
 - `resend_contact_segment` refuses to take over a membership that already exists and gives the `terraform import` command instead.
 - Contact emails containing characters such as `#`, `?` or `%` are escaped in association import IDs, and segment IDs are escaped when listing contacts.

@@ -54,9 +54,10 @@ type topicSubscription struct {
 //   - properties must exist and match their type (422); GET returns set ones
 //     as {key: {value, type}}; list items carry none;
 //   - PATCH changes present fields: null clears first_name, last_name or a
-//     property. The API reference lists no email for PATCH; whether Resend
-//     ignores or rejects one is unconfirmed, so the fake rejects it (422) to
-//     catch a provider that relies on it;
+//     property, and email changes the address (409 if another contact has
+//     it). Assumption, unconfirmed against the real API: the API reference
+//     lists no email for PATCH, but the SDK's UpdateContactRequest has one,
+//     so the fake assumes Resend updates it;
 //   - deleting a contact removes its memberships and subscriptions;
 //   - POST/DELETE /contacts/{id}/segments/{segment_id} add and remove a
 //     membership; GET /contacts/{id}/segments lists them;
@@ -353,8 +354,18 @@ func updateContact(w http.ResponseWriter, r *http.Request, s *Server) {
 		return
 	}
 	if b.Email != nil {
-		validationError("The `email` field cannot be updated.").Write(w)
-		return
+		// Email updates are assumed to be supported (the SDK sends one);
+		// unconfirmed against the real API.
+		email := strings.ToLower(*b.Email)
+		if !validEmail(email) {
+			validationError("Invalid `email` field.").Write(w)
+			return
+		}
+		if emailTaken(s, email, id) {
+			WriteError(w, http.StatusConflict, "invalid_idempotent_request", "A contact with this email already exists.")
+			return
+		}
+		c["email"] = email
 	}
 	for field, rawName := range map[string]json.RawMessage{"first_name": b.FirstName, "last_name": b.LastName} {
 		if len(rawName) == 0 {

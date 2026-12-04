@@ -93,22 +93,22 @@ func TestUpdateContact_SendsNullsForCleared(t *testing.T) {
 	c := topicClient(t, `{"object":"contact","id":"c1"}`, &method, &path, &sent)
 	first, unsub := "Ada", false
 	err := c.UpdateContact(context.Background(), "c1", resendx.UpdateContactRequest{
-		FirstName: &first, Unsubscribed: &unsub,
+		Email: "a@example.com", FirstName: &first, Unsubscribed: &unsub,
 		Properties: map[string]any{"city": "London", "age": float64(36), "gone": nil},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"first_name":"Ada","last_name":null,` +
+	want := `{"email":"a@example.com","first_name":"Ada","last_name":null,` +
 		`"properties":{"age":36,"city":"London","gone":null},"unsubscribed":false}`
 	if method != "PATCH" || path != "/contacts/c1" || sent != want {
 		t.Errorf("request = %s %s\n%s\nwant %s", method, path, sent, want)
 	}
 
-	if err := c.UpdateContact(context.Background(), "c1", resendx.UpdateContactRequest{}); err != nil {
+	if err := c.UpdateContact(context.Background(), "c1", resendx.UpdateContactRequest{Email: "a@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"first_name":null,"last_name":null}`; sent != want {
+	if want := `{"email":"a@example.com","first_name":null,"last_name":null}`; sent != want {
 		t.Errorf("minimal body = %s, want %s", sent, want)
 	}
 }
