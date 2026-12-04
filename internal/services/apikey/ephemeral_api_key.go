@@ -3,6 +3,7 @@ package apikey
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
@@ -148,7 +149,7 @@ func createWithHandover(ctx context.Context, sdk *resend.Client, params *resend.
 	}
 	diags.Append(handover(created)...)
 	if diags.HasError() {
-		if _, err := sdk.ApiKeys.RemoveWithContext(ctx, created.Id); err != nil && !resendx.IsNotFound(err) {
+		if _, err := sdk.ApiKeys.RemoveWithContext(ctx, url.PathEscape(created.Id)); err != nil && !resendx.IsNotFound(err) {
 			tfx.AddError(&diags, "Deleting the API key that could not be opened", err)
 		}
 	}
@@ -182,7 +183,7 @@ func deleteFromPrivate(ctx context.Context, sdk *resend.Client, raw []byte) diag
 		diags.AddError("Reading the API key ID", "The ID of the API key to delete in Terraform's private data is empty.")
 		return diags
 	}
-	if _, err := sdk.ApiKeys.RemoveWithContext(ctx, id); err != nil && !resendx.IsNotFound(err) {
+	if _, err := sdk.ApiKeys.RemoveWithContext(ctx, url.PathEscape(id)); err != nil && !resendx.IsNotFound(err) {
 		tfx.AddError(&diags, "Deleting API key", err)
 	}
 	return diags
