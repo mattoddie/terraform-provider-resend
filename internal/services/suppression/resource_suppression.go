@@ -74,6 +74,7 @@ func (r *suppressionResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"source_id": schema.StringAttribute{
 				MarkdownDescription: "The event that caused it, such as the bounced email; null for `manual`.",
 				Computed:            true,
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"created_at": schema.StringAttribute{
 				MarkdownDescription: "When the suppression was created, as the API returns it.",
