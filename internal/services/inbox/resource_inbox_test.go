@@ -120,7 +120,7 @@ func TestAccInbox_update(t *testing.T) {
 	differentID := statecheck.CompareValue(compare.ValuesDiffer())
 	update := func(cfg string, checks ...statecheck.StateCheck) resource.TestStep {
 		return resource.TestStep{
-			Config:           cfg,
+			Config: cfg,
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				// An in-place update keeps the null receiving_address known.
 				PreApply: append(updateAction(inboxAddr),
