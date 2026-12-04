@@ -275,8 +275,8 @@ func TestDomains_EnableForge(t *testing.T) {
 	if kinds, want := recordKinds(t, got), []string{"SPF/MX", "SPF/TXT", "DKIM/TXT", "SPF/CNAME"}; !equalStrings(kinds, want) {
 		t.Errorf("records after forge = %v, want %v", kinds, want)
 	}
-	if rec := got["records"].([]any)[3].(map[string]any); rec["name"] != "bounces" {
-		t.Errorf("forge record = %v, want name bounces", rec)
+	if rec := got["records"].([]any)[3].(map[string]any); rec["name"] != "bounces" || rec["status"] != "pending" {
+		t.Errorf("forge record = %v, want name bounces, pending", rec)
 	}
 	// Enabling again returns the current state; the label cannot change.
 	_, again := do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{"custom_return_path":"other"}`)
@@ -310,26 +310,77 @@ func TestDomains_VerifyForgeScope(t *testing.T) {
 		t.Errorf("unknown scope: %d %v, want 422", resp.StatusCode, body)
 	}
 
-	// Verify everything, then enable Forge: its records are new.
+	// Verify everything, then enable Forge: its records start pending and
+	// the domain is partially verified.
 	do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, "")
 	statuses()
 	do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{}`)
-	status, recs := statuses()
-	if status != "verified" || recs["SPF/CNAME"] != "not_started" || recs["Receiving/MX"] != "not_started" || recs["DKIM/TXT"] != "verified" {
-		t.Errorf("after enabling Forge: status %s, records %v", status, recs)
+	for i := range 2 {
+		// Only a verify request checks them, however often the domain is read.
+		status, recs := statuses()
+		if status != "partially_verified" || recs["SPF/CNAME"] != "pending" || recs["Receiving/MX"] != "pending" || recs["DKIM/TXT"] != "verified" {
+			t.Errorf("GET %d after enabling Forge: status %s, records %v", i+1, status, recs)
+		}
 	}
 
-	// The Forge scope checks only the Forge records.
+	// The Forge scope checks only the Forge records; the others keep their
+	// status, and once the Forge records are verified so is the domain.
 	if resp, body := do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, `{"scope":["forge"]}`); resp.StatusCode != http.StatusOK {
 		t.Fatalf("forge scope: %d %v", resp.StatusCode, body)
 	}
-	status, recs = statuses()
-	if status != "verified" || recs["SPF/CNAME"] != "pending" || recs["Receiving/MX"] != "pending" || recs["SPF/TXT"] != "verified" {
+	status, recs := statuses()
+	if status != "partially_verified" || recs["SPF/CNAME"] != "pending" || recs["Receiving/MX"] != "pending" || recs["SPF/TXT"] != "verified" {
 		t.Errorf("first GET after a forge-scoped verify: status %s, records %v", status, recs)
 	}
 	status, recs = statuses()
-	if status != "verified" || recs["SPF/CNAME"] != "verified" || recs["Receiving/MX"] != "verified" {
+	if status != "verified" || recs["SPF/CNAME"] != "verified" || recs["Receiving/MX"] != "verified" || recs["DKIM/TXT"] != "verified" {
 		t.Errorf("second GET after a forge-scoped verify: status %s, records %v", status, recs)
+	}
+	_, list := do(t, s, http.MethodGet, "domains", nil, "")
+	if item := list["data"].([]any)[0].(map[string]any); item["status"] != "verified" {
+		t.Errorf("listed status %v, want verified", item["status"])
+	}
+}
+
+// TestDomains_ForgeScopeKeepsOtherRecords checks that a forge-scoped verify
+// that fails leaves the other records verified, and that a domain that was
+// not verified when Forge was enabled keeps its status.
+func TestDomains_ForgeScopeKeepsOtherRecords(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, d := do(t, s, http.MethodPost, "domains", nil, `{"name":"keep.example.com"}`)
+	id := d["id"].(string)
+	get := func() map[string]any {
+		_, got := do(t, s, http.MethodGet, "domains/"+id, nil, "")
+		return got
+	}
+	recordStatus := func(got map[string]any, kind string) any {
+		for _, r := range got["records"].([]any) {
+			rec := r.(map[string]any)
+			if rec["record"].(string)+"/"+rec["type"].(string) == kind {
+				return rec["status"]
+			}
+		}
+		return nil
+	}
+
+	do(t, s, http.MethodPost, "domains/"+id+"/forge", nil, `{}`)
+	if got := get(); got["status"] != "not_started" || recordStatus(got, "SPF/CNAME") != "pending" {
+		t.Errorf("Forge on an unverified domain: status %v, CNAME %v", got["status"], recordStatus(got, "SPF/CNAME"))
+	}
+	do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, "")
+	get()
+	if got := get(); got["status"] != "verified" || recordStatus(got, "SPF/CNAME") != "verified" {
+		t.Fatalf("after a full verify: status %v, CNAME %v", got["status"], recordStatus(got, "SPF/CNAME"))
+	}
+
+	s.FailDomainVerificationUntil("keep.example.com", 3)
+	do(t, s, http.MethodPost, "domains/"+id+"/verify", nil, `{"scope":["forge"]}`)
+	get()
+	got := get()
+	if got["status"] != "partially_verified" || recordStatus(got, "SPF/CNAME") != "failed" ||
+		recordStatus(got, "DKIM/TXT") != "verified" || recordStatus(got, "SPF/MX") != "verified" {
+		t.Errorf("after a failed forge-scoped verify: %v", got)
 	}
 }
 

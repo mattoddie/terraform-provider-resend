@@ -170,10 +170,11 @@ func (r *domainVerificationResource) Schema(ctx context.Context, _ resource.Sche
 				PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()},
 			},
 			"scope": schema.SetAttribute{
-				MarkdownDescription: scopeDescription + " With `forge`, the records `wait_for` covers that " +
-					"are not Forge records must already be verified (or pending), since the check leaves " +
-					"them as they are, and the domain's `status` must still become `verified`. Changing it " +
-					"forces a new verification.",
+				MarkdownDescription: scopeDescription + " With `forge`, the wait ends once every Forge record " +
+					"`wait_for` covers is `verified`, whatever the domain's `status` (enabling Forge makes a " +
+					"verified domain `partially_verified`); the other records `wait_for` covers must already be " +
+					"verified (or pending), since the check leaves them as they are. Changing it forces a new " +
+					"verification.",
 				Optional:      true,
 				ElementType:   types.StringType,
 				Validators:    scopeValidators(),
@@ -181,7 +182,7 @@ func (r *domainVerificationResource) Schema(ctx context.Context, _ resource.Sche
 			},
 			"status": schema.StringAttribute{
 				MarkdownDescription: "The domain's verification status as of the last refresh: `verified` " +
-					"once created, later possibly `not_started`, `pending`, `partially_verified`, " +
+					"once created (with `scope = [\"forge\"]`, possibly `partially_verified`), later possibly `not_started`, `pending`, `partially_verified`, " +
 					"`partially_failed` or `failed` if Resend's view of the records changes. A change does " +
 					"not verify again; use `terraform apply -replace` for that.",
 				Computed:      true,
@@ -252,6 +253,13 @@ func (r *domainVerificationResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 	if len(opts.Scope) > 0 {
+		if !coversForgeRecord(d.Records, waitFor) {
+			resp.Diagnostics.AddAttributeError(pathWaitFor, "Nothing to wait for",
+				fmt.Sprintf("scope = [\"forge\"] checks only the Forge records, but wait_for covers none of "+
+					"domain %s's: the Forge return-path CNAME (sending) or the receiving MX (receiving). Add "+
+					"\"sending\" or \"receiving\" to wait_for, or remove scope.", d.Name))
+			return
+		}
 		if stuck := recordsOutsideScope(d.Records, waitFor); len(stuck) > 0 {
 			resp.Diagnostics.AddAttributeError(path.Root("scope"), "Records outside the scope are not verified",
 				fmt.Sprintf("scope = [\"forge\"] checks only the Forge records, but wait_for also covers these "+
@@ -290,7 +298,7 @@ func (r *domainVerificationResource) Create(ctx context.Context, req resource.Cr
 			return
 		}
 		last = &d
-		if verificationComplete(d, waitFor) {
+		if verificationComplete(d, waitFor, len(opts.Scope) > 0) {
 			plan.ID = types.StringValue(id)
 			plan.Status = types.StringValue(d.Status)
 			plan.VerifiedAt = types.StringValue(time.Now().UTC().Format(time.RFC3339))
@@ -374,18 +382,33 @@ func recordCapability(r resend.Record) string {
 	return ""
 }
 
-// verificationComplete reports whether the domain is verified and so is every
-// record of the capabilities in waitFor.
-func verificationComplete(d resend.Domain, waitFor []string) bool {
-	if d.Status != resend.DomainStatusVerified {
+// verificationComplete reports whether verification is done. Unscoped, the
+// domain must be verified and so must every record of the capabilities in
+// waitFor. With the forge scope, every Forge record (see isForgeRecord) of
+// those capabilities must be verified, whatever the domain's status: Resend
+// makes a verified domain partially_verified when Forge is enabled and does
+// not document whether it becomes verified again.
+func verificationComplete(d resend.Domain, waitFor []string, forgeScope bool) bool {
+	if !forgeScope && d.Status != resend.DomainStatusVerified {
 		return false
 	}
 	for _, rec := range d.Records {
+		if forgeScope && !isForgeRecord(rec) {
+			continue
+		}
 		if slices.Contains(waitFor, recordCapability(rec)) && rec.Status != resend.DomainRecordStatusVerified {
 			return false
 		}
 	}
 	return true
+}
+
+// coversForgeRecord reports whether any Forge record belongs to a capability
+// in waitFor.
+func coversForgeRecord(records []resend.Record, waitFor []string) bool {
+	return slices.ContainsFunc(records, func(r resend.Record) bool {
+		return isForgeRecord(r) && slices.Contains(waitFor, recordCapability(r))
+	})
 }
 
 // capabilitiesWithoutRecords returns the values of waitFor, in order, that no

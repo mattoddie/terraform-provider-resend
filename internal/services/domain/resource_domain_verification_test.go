@@ -3,6 +3,7 @@ package domain_test
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -314,7 +315,26 @@ resource "resend_domain_forge" "test" {
 `,
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(forgeAddr, tfjsonpath.New("records").AtMapKey("spf_cname").AtMapKey("status"),
-						knownvalue.StringExact("not_started")),
+						knownvalue.StringExact("pending")),
+					statecheck.ExpectKnownValue(forgeAddr, tfjsonpath.New("records").AtMapKey("receiving_mx").AtMapKey("status"),
+						knownvalue.StringExact("pending")),
+				},
+			},
+			{
+				// Read after the Forge records went pending: the domain is
+				// partially verified.
+				Config: domainConfig(name, `  capabilities = { sending = "enabled", receiving = "enabled" }`) + `
+resource "resend_domain_verification" "domain" {
+  domain_id = resend_domain.test.id
+  wait_for  = ["sending", "receiving"]
+}
+
+resource "resend_domain_forge" "test" {
+  domain_id = resend_domain_verification.domain.domain_id
+}
+`,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("status"), knownvalue.StringExact("partially_verified")),
 				},
 			},
 			{
@@ -376,6 +396,95 @@ resource "resend_domain_verification" "test" {
 					}
 				},
 				Config: domainConfig(name, ""),
+			},
+		},
+	})
+}
+
+// TestAccDomainVerification_forgeExample applies the resend_domain_forge
+// example as documented: verify the domain, enable Forge, then verify only
+// the Forge records while the domain is partially verified.
+func TestAccDomainVerification_forgeExample(t *testing.T) {
+	acctest.SkipIfReal(t, "Forge cannot be disabled, so it would stay enabled on RESEND_TEST_DOMAIN")
+	name := acctest.TestDomain(t)
+	example, err := os.ReadFile("../../../examples/resources/resend_domain_forge/resource.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(example), `"mail.example.com"`) {
+		t.Fatal("the example no longer names mail.example.com")
+	}
+	config := strings.Replace(string(example), `"mail.example.com"`, fmt.Sprintf("%q", name), 1)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				PreConfig: resetRequests,
+				Config:    config,
+				// The forge_record output changes on refresh (see below).
+				ExpectNonEmptyPlan: true,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("resend_domain_verification.forge", tfjsonpath.New("verified_at"), knownvalue.NotNull()),
+					expectRequests(http.MethodPost, "/domains/[^/]+/verify", 2),
+				},
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					// Only the forge_record output changes: the refresh sees
+					// the record verified.
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("resend_domain.example", plancheck.ResourceActionNoop),
+						plancheck.ExpectResourceAction("resend_domain_verification.example", plancheck.ResourceActionNoop),
+						plancheck.ExpectResourceAction("resend_domain_forge.example", plancheck.ResourceActionNoop),
+						plancheck.ExpectResourceAction("resend_domain_verification.forge", plancheck.ResourceActionNoop),
+					},
+				},
+			},
+			{
+				// The refresh sees the Forge record verified.
+				Config: config,
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("resend_domain_forge.example", tfjsonpath.New("records").AtMapKey("spf_cname").AtMapKey("status"),
+						knownvalue.StringExact("verified")),
+				},
+			},
+		},
+	})
+}
+
+// TestAccDomainVerification_forgeScopeNothingToWaitFor checks that scope =
+// ["forge"] with a wait_for that covers no Forge record fails before
+// requesting verification, instead of ending at once.
+func TestAccDomainVerification_forgeScopeNothingToWaitFor(t *testing.T) {
+	acctest.SkipIfReal(t, "Forge cannot be disabled, so it would stay enabled on RESEND_TEST_DOMAIN")
+	name := acctest.TestDomain(t)
+	domain := domainConfig(name, `  tracking_subdomain = "links"`) + `
+resource "resend_domain_forge" "test" {
+  domain_id = resend_domain.test.id
+}
+`
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: domain},
+			{
+				PreConfig: resetRequests,
+				Config: domain + `
+resource "resend_domain_verification" "test" {
+  domain_id = resend_domain_forge.test.domain_id
+  wait_for  = ["tracking"]
+  scope     = ["forge"]
+}
+`,
+				ExpectError: regexp.MustCompile(`(?s)Nothing to wait for.*wait_for covers none of`),
+			},
+			{
+				PreConfig: func() {
+					if n := requestCount(http.MethodPost, "/domains/[^/]+/verify"); n != 0 {
+						t.Errorf("verify requests: %d, want 0", n)
+					}
+				},
+				Config: domain,
 			},
 		},
 	})

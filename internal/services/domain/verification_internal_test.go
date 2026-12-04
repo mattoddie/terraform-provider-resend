@@ -30,19 +30,26 @@ func TestVerificationComplete(t *testing.T) {
 		name    string
 		d       resend.Domain
 		waitFor []string
+		forge   bool
 		want    bool
 	}{
-		{"verified", verificationDomain("verified", sendingOK...), []string{"sending"}, true},
-		{"domain pending", verificationDomain("pending", sendingOK...), []string{"sending"}, false},
-		{"sending record pending", verificationDomain("verified", [3]string{"SPF", "MX", "pending"}, [3]string{"DKIM", "TXT", "verified"}), []string{"sending"}, false},
-		{"tracking pending, not waited for", verificationDomain("verified", append(sendingOK, [3]string{"Tracking", "CNAME", "pending"})...), []string{"sending"}, true},
-		{"tracking pending, waited for", verificationDomain("verified", append(sendingOK, [3]string{"Tracking", "CNAME", "pending"})...), []string{"sending", "tracking"}, false},
-		{"tracking CAA pending is advisory", verificationDomain("verified", append(sendingOK, [3]string{"Tracking", "CNAME", "verified"}, [3]string{"TrackingCAA", "CAA", "pending"})...), []string{"tracking"}, true},
-		{"receiving pending, waited for", verificationDomain("verified", [3]string{"Receiving", "MX", "pending"}), []string{"receiving"}, false},
-		{"unknown kind pending", verificationDomain("verified", append(sendingOK, [3]string{"Other", "TXT", "pending"})...), []string{"sending", "receiving", "tracking"}, true},
+		{"verified", verificationDomain("verified", sendingOK...), []string{"sending"}, false, true},
+		{"domain pending", verificationDomain("pending", sendingOK...), []string{"sending"}, false, false},
+		{"sending record pending", verificationDomain("verified", [3]string{"SPF", "MX", "pending"}, [3]string{"DKIM", "TXT", "verified"}), []string{"sending"}, false, false},
+		{"tracking pending, not waited for", verificationDomain("verified", append(sendingOK, [3]string{"Tracking", "CNAME", "pending"})...), []string{"sending"}, false, true},
+		{"tracking pending, waited for", verificationDomain("verified", append(sendingOK, [3]string{"Tracking", "CNAME", "pending"})...), []string{"sending", "tracking"}, false, false},
+		{"tracking CAA pending is advisory", verificationDomain("verified", append(sendingOK, [3]string{"Tracking", "CNAME", "verified"}, [3]string{"TrackingCAA", "CAA", "pending"})...), []string{"tracking"}, false, true},
+		{"receiving pending, waited for", verificationDomain("verified", [3]string{"Receiving", "MX", "pending"}), []string{"receiving"}, false, false},
+		{"unknown kind pending", verificationDomain("verified", append(sendingOK, [3]string{"Other", "TXT", "pending"})...), []string{"sending", "receiving", "tracking"}, false, true},
+		{"forge: partially_verified domain, Forge records verified", verificationDomain("partially_verified", append(sendingOK, [3]string{"SPF", "CNAME", "verified"}, [3]string{"Receiving", "MX", "verified"})...), []string{"sending", "receiving"}, true, true},
+		{"forge: CNAME pending", verificationDomain("partially_verified", append(sendingOK, [3]string{"SPF", "CNAME", "pending"})...), []string{"sending"}, true, false},
+		{"forge: receiving MX pending, waited for", verificationDomain("partially_verified", append(sendingOK, [3]string{"SPF", "CNAME", "verified"}, [3]string{"Receiving", "MX", "pending"})...), []string{"sending", "receiving"}, true, false},
+		{"forge: receiving MX pending, not waited for", verificationDomain("partially_verified", append(sendingOK, [3]string{"SPF", "CNAME", "verified"}, [3]string{"Receiving", "MX", "pending"})...), []string{"sending"}, true, true},
+		{"forge: other records not checked", verificationDomain("partially_verified", [3]string{"SPF", "MX", "pending"}, [3]string{"DKIM", "TXT", "verified"}, [3]string{"SPF", "CNAME", "verified"}), []string{"sending"}, true, true},
+		{"unscoped: partially_verified domain", verificationDomain("partially_verified", append(sendingOK, [3]string{"SPF", "CNAME", "verified"})...), []string{"sending"}, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := verificationComplete(tc.d, tc.waitFor); got != tc.want {
+			if got := verificationComplete(tc.d, tc.waitFor, tc.forge); got != tc.want {
 				t.Errorf("verificationComplete = %v, want %v", got, tc.want)
 			}
 		})

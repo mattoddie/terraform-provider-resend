@@ -68,7 +68,8 @@ func (r *domainForgeResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"record) and receiving (via a new `MX` value) onto Forge. Publish the records in `records`, then " +
 			"verify them with `resend_domain_verification` or the `resend_domain_verify` action, setting " +
 			"`scope = [\"forge\"]` as Resend recommends, so that only the Forge records are checked; email " +
-			"flows over the current records until then. Forge cannot be disabled through the API: destroying this resource only " +
+			"flows over the current records until then. Until the Forge records are verified they are " +
+			"`pending` and a verified domain's `status` is `partially_verified`. Forge cannot be disabled through the API: destroying this resource only " +
 			"removes it from state, with a warning. Domains on a dedicated IP or with legacy DKIM cannot use " +
 			"Forge.",
 		Attributes: map[string]schema.Attribute{

@@ -6,7 +6,7 @@ All notable changes to this provider are recorded here. The format follows [Keep
 
 ### Domains
 
-- `resend_domain_verify` and `resend_domain_verification` take an optional `scope`. `scope = ["forge"]` checks only the Forge records, as Resend recommends when verifying a Forge record.
+- `resend_domain_verify` and `resend_domain_verification` take an optional `scope`. `scope = ["forge"]` checks only the Forge records, as Resend recommends when verifying a Forge record. With it, `resend_domain_verification` waits for the Forge records `wait_for` covers, not for the domain's `status`, which enabling Forge makes `partially_verified`.
 - New `resend_domain_claim` data source reads a domain claim's status and ownership record, to follow a claim started with the `resend_domain_claim` action.
 - `resend_domain`: removing the `capabilities` block no longer plans an update on every run. It now keeps the current capabilities, as removing `open_tracking` or `tracking_subdomain` does.
 
