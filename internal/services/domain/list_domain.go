@@ -42,7 +42,7 @@ func (l *domainListResource) Configure(_ context.Context, req resource.Configure
 }
 
 func (l *domainListResource) List(ctx context.Context, req list.ListRequest, stream *list.ListResultsStream) {
-	domains, err := listDomains(ctx, l.client.X)
+	domains, err := listDomains(ctx, l.client.X, int(req.Limit))
 	if err != nil {
 		stream.Results = tfx.ListError("Listing domains", err)
 		return

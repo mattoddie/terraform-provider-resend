@@ -383,9 +383,10 @@ func replyToRequest(ctx context.Context, replyTo types.List, diags *diag.Diagnos
 	return addrs
 }
 
-// listTemplates returns every template in the account, newest first.
-func listTemplates(ctx context.Context, sdk *resend.Client) ([]*resend.TemplateListItem, error) {
-	return tfx.ListAll(ctx, func(ctx context.Context, opts *resend.ListOptions) ([]*resend.TemplateListItem, bool, error) {
+// listTemplates returns up to max templates in the account, newest first;
+// max <= 0 means all.
+func listTemplates(ctx context.Context, sdk *resend.Client, max int) ([]*resend.TemplateListItem, error) {
+	return tfx.ListUpTo(ctx, max, func(ctx context.Context, opts *resend.ListOptions) ([]*resend.TemplateListItem, bool, error) {
 		resp, err := sdk.Templates.ListWithContext(ctx, opts)
 		if err != nil {
 			return nil, false, err

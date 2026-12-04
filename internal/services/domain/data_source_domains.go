@@ -112,7 +112,7 @@ func (d *domainsDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	all, err := listDomains(ctx, d.client.X)
+	all, err := listDomains(ctx, d.client.X, 0)
 	if err != nil {
 		tfx.AddError(&resp.Diagnostics, "Listing domains", err)
 		return

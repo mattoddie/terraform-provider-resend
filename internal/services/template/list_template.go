@@ -42,7 +42,7 @@ func (l *templateListResource) Configure(_ context.Context, req resource.Configu
 }
 
 func (l *templateListResource) List(ctx context.Context, req list.ListRequest, stream *list.ListResultsStream) {
-	templates, err := listTemplates(ctx, l.client.SDK)
+	templates, err := listTemplates(ctx, l.client.SDK, int(req.Limit))
 	if err != nil {
 		stream.Results = tfx.ListError("Listing templates", err)
 		return
