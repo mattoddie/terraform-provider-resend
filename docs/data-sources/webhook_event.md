@@ -42,7 +42,7 @@ output "missed_event_email_id" {
 - `attempts` (Attributes List) The delivery attempts, newest first; empty before the first attempt. (see [below for nested schema](#nestedatt--attempts))
 - `created_at` (String) When the event was created, as the API returns it.
 - `next_attempt_at` (String) When Resend will next try to deliver the event, as the API returns it; null once the status is `success` or `failed`.
-- `payload` (String, Sensitive) The JSON body sent to the endpoint, such as `{"type":"email.sent",...}`; decode it with `jsondecode`. Payloads hold recipients' addresses, subjects and other personal data. Sensitive, which hides it in plan output, but stored in state in plain text: protect your state.
+- `payload` (String, Sensitive) The event's payload, such as `{"type":"email.sent",...}`, as Resend returns it re-encoded as JSON: decode it with `jsondecode`. It is not byte-for-byte the body delivered to the endpoint (key order and spacing can differ), so it cannot be used to check a webhook signature. Payloads hold recipients' addresses, subjects and other personal data. Sensitive, which hides it in plan output, but stored in state in plain text: protect your state.
 - `status` (String) The delivery status: `pending` (waiting for a delivery attempt), `attempting` (being delivered or retried), `success` or `failed` (Resend gave up).
 - `type` (String) The event type, such as `email.delivered`.
 

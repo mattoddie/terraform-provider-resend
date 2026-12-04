@@ -2,12 +2,12 @@
 page_title: "resend_event_send Action - resend"
 subcategory: "Events & Automations"
 description: |-
-  Sends an event for one contact, starting or resuming the resend_automations that use it, which may send the contact real email. Invoke it deliberately (terraform apply -invoke); it is mostly for testing automations. The same event, contact and payload invoked again within 24 hours starts no new runs (see idempotency_key).
+  Sends an event for one contact, starting or resuming the resend_automations that use it, which may send the contact real email. Invoke it deliberately (terraform apply -invoke); it is mostly for testing automations. Each invocation sends the event again, unless it sets an idempotency_key Resend has already accepted for that event and contact within 24 hours.
 ---
 
 # resend_event_send (Action)
 
-Sends an event for one contact, starting or resuming the `resend_automation`s that use it, which may send the contact real email. Invoke it deliberately (`terraform apply -invoke`); it is mostly for testing automations. The same event, contact and payload invoked again within 24 hours starts no new runs (see `idempotency_key`).
+Sends an event for one contact, starting or resuming the `resend_automation`s that use it, which may send the contact real email. Invoke it deliberately (`terraform apply -invoke`); it is mostly for testing automations. Each invocation sends the event again, unless it sets an `idempotency_key` Resend has already accepted for that event and contact within 24 hours.
 
 -> **Data sources may not see the action's effect in the same apply.** They can be read before the action runs, even when they depend on the resource whose `action_trigger` runs it. The next plan or apply sees the change.
 
@@ -25,12 +25,13 @@ action "resend_event_send" "test_signup" {
   }
 }
 
-# Send the event once, for example to try out an automation:
+# Send the event, for example to try out an automation:
 #   terraform apply -invoke=action.resend_event_send.test_signup
-# Invoking it again with the same payload within 24 hours starts no new runs.
+# Each invocation sends it again and can start new runs.
 
 # An event from your own system: the key that identifies it there makes sure
-# it starts the automation once, even if the action runs again.
+# it starts the automation once. Invoked again within 24 hours, the action
+# warns that Resend already accepted the key and starts no new runs.
 action "resend_event_send" "order_paid" {
   config {
     event           = "order.paid"
@@ -54,5 +55,5 @@ action "resend_event_send" "order_paid" {
 
 - `contact_id` (String) The contact's ID. Exactly one of `contact_id` and `email` must be set.
 - `email` (String) The contact's email address. Exactly one of `contact_id` and `email` must be set.
-- `idempotency_key` (String) The `Idempotency-Key`, 1 to 256 characters. Defaults to the hex `sha256` of the canonical JSON request, so the same event, contact and payload sent again within Resend's 24-hour window starts no new automation runs, and the provider can safely retry after network or server errors. Set your own key, such as one that identifies the event in your system (`order/123`), to send an identical event again within the window, or to start runs once even if the payload changes. Resend scopes keys to the event and the contact (`contact_id` and `email` count as different contacts); a repeat returns the first response and starts no runs, even with a different payload.
+- `idempotency_key` (String) The `Idempotency-Key`, 1 to 256 characters, for sending an event at most once. Set a key that identifies the event in your system (`order/123`): Resend then starts runs for it once, and a repeat within 24 hours, even with a different payload, starts no new runs and is reported as a warning. Resend scopes keys to the event and the contact (`contact_id` and `email` count as different contacts). When unset, each invocation uses a new random key, kept for its retries, so the provider can safely retry after network or server errors without sending twice, and invoking the action again sends the event again.
 - `payload` (Dynamic) The payload, an object such as `{ plan = "pro", seats = 3 }`, sent as JSON with types kept. Automations read it as `event.<property>`.

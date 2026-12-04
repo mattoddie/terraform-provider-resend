@@ -31,7 +31,7 @@ resource "resend_domain_verification" "example" {
 
 ## How verification works
 
-Creating the resource asks Resend to verify the domain, reads it every 10 seconds, and asks again every minute. It succeeds when the domain's `status` and every record of the capabilities in `wait_for` are `verified`. `wait_for` defaults to `["sending"]`; add `tracking` for the tracking `CNAME` or `receiving` for the receiving `MX`. It never waits for the advisory `tracking_caa` record in `resend_domain`'s `extra_records`.
+Creating the resource asks Resend to verify the domain, reads it every 10 seconds, and asks again every minute. It succeeds when the domain's `status` and every record of the capabilities in `wait_for` are `verified` (with `scope`, see [Verifying Forge records](#verifying-forge-records)). `wait_for` defaults to `["sending"]`; add `tracking` for the tracking `CNAME` or `receiving` for the receiving `MX`. It never waits for the advisory `tracking_caa` record in `resend_domain`'s `extra_records`.
 
 - It first checks the domain has records for everything in `wait_for` (`receiving` needs receiving enabled, `tracking` a `tracking_subdomain`), and fails without requesting verification if not.
 - Resend may check records only when asked, so the repeated requests find a record published late. A `failed` status along the way does not end the wait: an early check can fail and a later one succeed.
@@ -42,9 +42,9 @@ Add your DNS record resources to `depends_on` so verification starts once they e
 
 ## Verifying Forge records
 
-After enabling Forge with `resend_domain_forge`, verify with `scope = ["forge"]`, as [Resend recommends](https://resend.com/docs/api-reference/domains/verify-domain): each request then checks only the Forge return-path `CNAME` (`spf_cname`) and a receiving domain's `receiving_mx`, and every other record keeps its status, so sending is never interrupted. The wait ends on the same condition as without it: the domain's `status` and every record `wait_for` covers are `verified`. For a receive-only domain, set `wait_for = ["receiving"]`.
+[Enabling Forge](https://resend.com/docs/api-reference/domains/enable-forge) with `resend_domain_forge` adds the Forge return-path `CNAME` (`spf_cname`) and, on a receiving domain, gives `receiving_mx` a new value. Both start `pending`, and a verified domain's `status` becomes `partially_verified`. Verify them with `scope = ["forge"]`, as [Resend recommends](https://resend.com/docs/api-reference/domains/verify-domain): each request then checks only the Forge records, and every other record keeps its status, so sending is never interrupted. The wait ends when every Forge record `wait_for` covers is `verified` (the `CNAME` for `sending`, the `MX` for `receiving`), whatever the domain's `status`: Resend does not say whether the domain returns to `verified` afterwards, so `status` may be saved as `partially_verified`. For a receive-only domain, set `wait_for = ["receiving"]`.
 
-Because the other records are not checked, the domain should already be verified. If a record `wait_for` covers is neither verified nor pending, creating the resource fails before requesting verification, listing those records; remove `scope` to verify every record instead.
+Because the other records are not checked, the domain should already be verified. Creating the resource fails before requesting verification if `wait_for` covers no Forge record (for example `wait_for = ["tracking"]`), or if a record `wait_for` covers is neither verified nor pending, listing those records; remove `scope` to verify every record instead.
 
 ```terraform
 resource "resend_domain" "example" {
@@ -96,14 +96,14 @@ Once created, the resource does not verify again; `status` is the domain's statu
 
 ### Optional
 
-- `scope` (Set of String) Limits the check to some of the domain's records. The only value is `forge`: Resend then checks only the Forge records (the Forge return-path `CNAME`, `spf_cname`, and a receiving domain's `receiving_mx`), and the other records keep their status, so sending is never interrupted. Resend recommends it whenever you verify a Forge record. Forge must be enabled on the domain (with `resend_domain_forge`), or Resend answers `forge_not_enabled`. When omitted, every record is checked. With `forge`, the records `wait_for` covers that are not Forge records must already be verified (or pending), since the check leaves them as they are, and the domain's `status` must still become `verified`. Changing it forces a new verification.
+- `scope` (Set of String) Limits the check to some of the domain's records. The only value is `forge`: Resend then checks only the Forge records (the Forge return-path `CNAME`, `spf_cname`, and a receiving domain's `receiving_mx`), and the other records keep their status, so sending is never interrupted. Resend recommends it whenever you verify a Forge record. Forge must be enabled on the domain (with `resend_domain_forge`), or Resend answers `forge_not_enabled`. When omitted, every record is checked. With `forge`, the wait ends once every Forge record `wait_for` covers is `verified`, whatever the domain's `status` (enabling Forge makes a verified domain `partially_verified`); the other records `wait_for` covers must already be verified (or pending), since the check leaves them as they are. Changing it forces a new verification.
 - `timeouts` (Attributes) How long to wait for verification. (see [below for nested schema](#nestedatt--timeouts))
 - `wait_for` (Set of String) Which records must be verified, besides the domain itself: `sending` (the `spf_*` and `dkim*` records, including any Forge return-path record), `receiving` (`receiving_mx`) and `tracking` (the `tracking` CNAME). The advisory `tracking_caa` record is never waited for. Each value needs records on the domain, checked before verification is requested: `receiving` needs receiving enabled and `tracking` a `tracking_subdomain`. At least one value; the default is `["sending"]`. Changing it forces a new verification.
 
 ### Read-Only
 
 - `id` (String) The ID of the domain; the same as `domain_id`.
-- `status` (String) The domain's verification status as of the last refresh: `verified` once created, later possibly `not_started`, `pending`, `partially_verified`, `partially_failed` or `failed` if Resend's view of the records changes. A change does not verify again; use `terraform apply -replace` for that.
+- `status` (String) The domain's verification status as of the last refresh: `verified` once created (with `scope = ["forge"]`, possibly `partially_verified`), later possibly `not_started`, `pending`, `partially_verified`, `partially_failed` or `failed` if Resend's view of the records changes. A change does not verify again; use `terraform apply -replace` for that.
 - `verified_at` (String) When the provider saw the verification complete, in RFC 3339 format (UTC).
 
 <a id="nestedatt--timeouts"></a>

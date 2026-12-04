@@ -2,19 +2,21 @@
 page_title: "resend_contact_imports Data Source - resend"
 subcategory: "Contacts"
 description: |-
-  Lists the account's contact imports, such as those the resend_contact_import action starts, newest first, optionally of one status, one request per 100 imports.
+  Lists the account's newest contact imports, such as those the resend_contact_import action starts, optionally of one status, one request per 100 imports.
 ---
 
 # resend_contact_imports (Data Source)
 
-Lists the account's contact imports, such as those the `resend_contact_import` action starts, newest first, optionally of one status, one request per 100 imports.
+Lists the account's newest contact imports, such as those the `resend_contact_import` action starts, optionally of one status, one request per 100 imports.
 
 ## Example Usage
 
 ```terraform
-# Imports that failed, such as those started by the resend_contact_import action.
+# The 20 newest imports that failed, such as those started by the
+# resend_contact_import action.
 data "resend_contact_imports" "failed" {
   status = "failed"
+  limit  = 20
 }
 
 output "failed_imports" {
@@ -27,6 +29,7 @@ output "failed_imports" {
 
 ### Optional
 
+- `limit` (Number) How many of the newest imports to read, 1 to 1000. Resend filters by `status`, so with `status` set these are the newest imports of that status. Defaults to 100.
 - `status` (String) Only list imports with this status: `queued`, `in_progress`, `completed` or `failed`. Omit to list all.
 
 ### Read-Only
