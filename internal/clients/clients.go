@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/resend/resend-go/v4"
@@ -33,6 +34,25 @@ func ParseBaseURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// ResponseHeaderTimeout bounds the wait for a response's headers after the
+// request is sent, so a server or proxy that accepts the connection but never
+// answers cannot hang a run. Resend answers in well under a second; the
+// timeout is a network error, retried only when the request is replayable.
+const ResponseHeaderTimeout = 60 * time.Second
+
+// tlsHandshakeTimeout bounds the TLS handshake, as http.DefaultTransport does.
+const tlsHandshakeTimeout = 10 * time.Second
+
+// baseTransport returns a copy of http.DefaultTransport (proxy settings, dial
+// timeout, connection reuse) with timeouts for a stalled handshake or a
+// server that never responds.
+func baseTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSHandshakeTimeout = tlsHandshakeTimeout
+	t.ResponseHeaderTimeout = ResponseHeaderTimeout
+	return t
+}
+
 // Config holds the resolved settings New builds clients from.
 type Config struct {
 	APIKey string
@@ -57,8 +77,9 @@ func New(cfg Config) (*Clients, error) {
 	}
 
 	// No http.Client Timeout: rate limiting and retries can exceed any fixed
-	// limit. Request contexts carry cancellation and deadlines.
-	httpClient := &http.Client{Transport: transport.New(http.DefaultTransport, transport.Options{
+	// limit. Each attempt is bounded by baseTransport's timeouts instead, and
+	// request contexts carry cancellation and deadlines.
+	httpClient := &http.Client{Transport: transport.New(baseTransport(), transport.Options{
 		RequestsPerSecond: cfg.RequestsPerSecond,
 		MaxRetries:        int(cfg.MaxRetries),
 		Logger:            cfg.Logger,
