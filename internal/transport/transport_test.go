@@ -2,6 +2,8 @@ package transport
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -388,6 +390,67 @@ func TestNetworkError_PostNotRetried(t *testing.T) {
 	}
 	if base.calls.Load() != 1 {
 		t.Errorf("attempts = %d, want 1", base.calls.Load())
+	}
+}
+
+// failWith fails every round trip with err.
+type failWith struct {
+	err   error
+	calls atomic.Int32
+}
+
+func (f *failWith) RoundTrip(*http.Request) (*http.Response, error) {
+	f.calls.Add(1)
+	return nil, f.err
+}
+
+// TestNetworkError_PermanentNotRetried checks that errors repeating cannot
+// fix fail at once, while a temporary DNS failure is still retried.
+func TestNetworkError_PermanentNotRetried(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int32
+	}{
+		{"no such host", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "api.resnd.com", IsNotFound: true}}, 1},
+		{"untrusted certificate", &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}, 1},
+		{"wrong host certificate", x509.HostnameError{Host: "api.resend.com"}, 1},
+		{"expired certificate", x509.CertificateInvalidError{Reason: x509.Expired}, 1},
+		{"DNS timeout", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "i/o timeout", IsTimeout: true}}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := &failWith{err: tc.err}
+			c := &http.Client{Transport: New(base, Options{MaxRetries: 2, Sleep: (&recorder{}).sleep})}
+			req, _ := http.NewRequest("GET", "https://api.resend.com/domains", nil)
+			resp, err := c.Do(req)
+			if err == nil {
+				_ = resp.Body.Close()
+				t.Fatal("expected the network error")
+			}
+			if got := base.calls.Load(); got != tc.attempts {
+				t.Errorf("attempts = %d, want %d", got, tc.attempts)
+			}
+		})
+	}
+}
+
+// TestNetworkError_UntrustedTLSServerNotRetried checks a real certificate
+// verification failure is recognised as permanent.
+func TestNetworkError_UntrustedTLSServerNotRetried(t *testing.T) {
+	s := &scripted{steps: []func(http.ResponseWriter){ok()}}
+	srv := httptest.NewTLSServer(s)
+	t.Cleanup(srv.Close)
+	rec := &recorder{}
+	// http.DefaultTransport does not trust the test server's certificate.
+	c := newClient(rec, Options{MaxRetries: 2})
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	resp, err := c.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("expected a certificate error")
+	}
+	if len(rec.sleeps) != 0 {
+		t.Errorf("retried a certificate error: sleeps = %v", rec.sleeps)
 	}
 }
 
