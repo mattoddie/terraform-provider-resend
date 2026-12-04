@@ -76,6 +76,7 @@ func runVerification(t *testing.T, ctx context.Context, timeout string, prepare 
 		ID:         types.StringUnknown(),
 		DomainID:   types.StringValue(d.Id),
 		WaitFor:    types.SetValueMust(types.StringType, []attr.Value{types.StringValue(waitSending)}),
+		Scope:      types.SetNull(types.StringType),
 		Status:     types.StringUnknown(),
 		VerifiedAt: types.StringUnknown(),
 		Timeouts: timeouts.Value{Object: types.ObjectValueMust(

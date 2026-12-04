@@ -22,3 +22,12 @@ resource "terraform_data" "dns" {
 
 # Or invoke it on demand:
 #   terraform apply -invoke=action.resend_domain_verify.example
+
+# After enabling Forge, check only the Forge records:
+#   terraform apply -invoke=action.resend_domain_verify.forge
+action "resend_domain_verify" "forge" {
+  config {
+    domain_id = resend_domain.example.id
+    scope     = ["forge"]
+  }
+}

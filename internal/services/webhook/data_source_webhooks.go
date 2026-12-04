@@ -50,8 +50,8 @@ func (d *webhooksDataSource) Metadata(_ context.Context, req datasource.Metadata
 
 func (d *webhooksDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Lists the webhooks, newest first, without signing secrets (Resend never returns them " +
-			"on read).",
+		MarkdownDescription: "Lists the webhooks, newest first, without signing secrets (Resend's list leaves them " +
+			"out; the ephemeral `resend_webhook` reads one without storing it).",
 		Attributes: map[string]schema.Attribute{
 			"webhooks": schema.ListNestedAttribute{
 				MarkdownDescription: "The webhooks, newest first.",

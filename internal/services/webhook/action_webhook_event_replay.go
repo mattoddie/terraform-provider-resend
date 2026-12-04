@@ -47,7 +47,7 @@ func (a *eventReplayAction) Schema(_ context.Context, _ action.SchemaRequest, re
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"event_id": schema.StringAttribute{
-				MarkdownDescription: "The ID of the event to replay, from the Resend API's list of the webhook's events.",
+				MarkdownDescription: "The ID of the event to replay, for example from the `resend_webhook_events` data source.",
 				Required:            true,
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},

@@ -2,6 +2,42 @@
 
 All notable changes to this provider are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.3.0 (2026-12-04)
+
+### Domains
+
+- `resend_domain_verify` and `resend_domain_verification` take an optional `scope`. `scope = ["forge"]` checks only the Forge records, as Resend recommends when verifying a Forge record. With it, `resend_domain_verification` waits for the Forge records `wait_for` covers, not for the domain's `status`, which enabling Forge makes `partially_verified`.
+- New `resend_domain_claim` data source reads a domain claim's status and ownership record, to follow a claim started with the `resend_domain_claim` action.
+- `resend_domain`: removing the `capabilities` block no longer plans an update on every run. It now keeps the current capabilities, as removing `open_tracking` or `tracking_subdomain` does.
+
+### Webhooks
+
+- New `resend_webhook_events` data source lists a webhook's recent events and their delivery status, to find the `event_id` for `resend_webhook_event_replay`.
+- New `resend_webhook_event` data source reads one event with its delivery attempts. `payload` (the event re-encoded as JSON, not the exact body delivered) and `response` are sensitive.
+- New ephemeral `resend_webhook` resource reads a webhook's `signing_secret` without storing it in state or plan files.
+
+### Contacts
+
+- New list resources `resend_contact_segment` and `resend_contact_topic_subscription` list one contact's memberships or subscriptions for `terraform query`.
+- New `resend_contact_imports` data source lists the newest contact imports, optionally by `status`: 100 by default, up to 1,000 with `limit`.
+
+### Events and automations
+
+- `resend_event_send` takes an optional `idempotency_key` to send an event at most once: a repeat with the same key within 24 hours starts no new runs and is reported with a warning. Without a key every invocation still sends the event, and the provider now retries a send after server or network errors without sending it twice.
+- New `resend_automation_run_cancel` action cancels one automation run.
+
+### Suppressions
+
+- New `resend_suppression_batch_add` and `resend_suppression_batch_remove` actions suppress or unsuppress any number of addresses, 100 per request.
+
+### Inboxes
+
+- New list resources `resend_inbox_label` and `resend_inbox_agent` for `terraform query`.
+
+### Email
+
+- `resend_received_email` has `authentication`: the SPF, DKIM and DMARC results.
+
 ## 0.2.0 (2026-12-04)
 
 ### Provider

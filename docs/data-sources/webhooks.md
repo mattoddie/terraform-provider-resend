@@ -2,12 +2,12 @@
 page_title: "resend_webhooks Data Source - resend"
 subcategory: "Webhooks"
 description: |-
-  Lists the webhooks, newest first, without signing secrets (Resend never returns them on read).
+  Lists the webhooks, newest first, without signing secrets (Resend's list leaves them out; the ephemeral resend_webhook reads one without storing it).
 ---
 
 # resend_webhooks (Data Source)
 
-Lists the webhooks, newest first, without signing secrets (Resend never returns them on read).
+Lists the webhooks, newest first, without signing secrets (Resend's list leaves them out; the ephemeral `resend_webhook` reads one without storing it).
 
 ## Example Usage
 

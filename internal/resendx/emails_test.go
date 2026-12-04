@@ -18,9 +18,19 @@ import (
 // request.
 func recordingClient(t *testing.T, body string, got **http.Request, sent *string) *resendx.Client {
 	t.Helper()
+	return recordingClientWithHeaders(t, body, nil, got, sent)
+}
+
+// recordingClientWithHeaders is recordingClient also setting the response
+// headers hdr.
+func recordingClientWithHeaders(t *testing.T, body string, hdr map[string]string, got **http.Request, sent *string) *resendx.Client {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		*got, *sent = r, string(b)
+		for k, v := range hdr {
+			w.Header().Set(k, v)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(body))
 	}))
@@ -40,6 +50,27 @@ func TestSendEmail_SendsBodyAsItIsWithKey(t *testing.T) {
 		t.Fatalf("id = %q, err = %v", id, err)
 	}
 	if req.Method != "POST" || req.URL.Path != "/emails" || req.Header.Get("Idempotency-Key") != "k1" {
+		t.Errorf("request = %s %s key %q", req.Method, req.URL.Path, req.Header.Get("Idempotency-Key"))
+	}
+	if sent != string(body)+"\n" {
+		t.Errorf("body = %q, want %s as it is", sent, body)
+	}
+}
+
+func TestSendEvent_SendsBodyAsItIsWithKey(t *testing.T) {
+	var req *http.Request
+	var sent string
+	c := recordingClientWithHeaders(t, `{"object":"event","event":"user.created"}`,
+		map[string]string{"Idempotent-Replayed": "true"}, &req, &sent)
+	body := json.RawMessage(`{"event":"user.created","email":"a@b.c","payload":{"n":12345678901234567890}}`)
+	resp, err := c.SendEvent(context.Background(), body, "order/123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.Header.Get("Idempotent-Replayed"); got != "true" {
+		t.Errorf("Idempotent-Replayed = %q, want the response header", got)
+	}
+	if req.Method != "POST" || req.URL.Path != "/events/send" || req.Header.Get("Idempotency-Key") != "order/123" {
 		t.Errorf("request = %s %s key %q", req.Method, req.URL.Path, req.Header.Get("Idempotency-Key"))
 	}
 	if sent != string(body)+"\n" {

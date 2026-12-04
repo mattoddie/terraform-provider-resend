@@ -92,6 +92,39 @@ func TestAutomations_Runs(t *testing.T) {
 	}
 }
 
+func TestAutomations_CancelRun(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, a := do(t, s, http.MethodPost, "automations", nil, `{"name":"A","steps":`+testSteps+`,"connections":[]}`)
+	_, b := do(t, s, http.MethodPost, "automations", nil, `{"name":"B","steps":`+testSteps+`,"connections":[]}`)
+	id := a["id"].(string)
+	running := s.AddAutomationRun(id, "running")
+	quota := s.AddAutomationRun(id, "quota_exceeded")
+	completed := s.AddAutomationRun(id, "completed")
+	cancel := func(automation, run string) (int, map[string]any) {
+		resp, got := do(t, s, http.MethodPost, "automations/"+automation+"/runs/"+run+"/cancel", nil, "")
+		return resp.StatusCode, got
+	}
+
+	for _, run := range []string{running, quota, running} {
+		if code, got := cancel(id, run); code != http.StatusOK || got["status"] != "cancelled" || got["id"] != run || got["object"] != "automation_run" {
+			t.Errorf("cancel %s: %d %v, want 200 cancelled", run, code, got)
+		}
+	}
+	if r, _ := s.Collection(AutomationRunsCollection).Get(running); r["status"] != "cancelled" || r["completed_at"] == nil {
+		t.Errorf("run after cancel = %v, want cancelled with completed_at", r)
+	}
+	if code, _ := cancel(id, completed); code != http.StatusUnprocessableEntity {
+		t.Errorf("cancel completed: %d, want 422", code)
+	}
+	if code, _ := cancel(b["id"].(string), running); code != http.StatusNotFound {
+		t.Errorf("cancel through another automation: %d, want 404", code)
+	}
+	if code, _ := cancel("nope", running); code != http.StatusNotFound {
+		t.Errorf("cancel for unknown automation: %d, want 404", code)
+	}
+}
+
 func TestAutomations_ConfigDefault(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

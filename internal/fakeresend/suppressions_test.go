@@ -76,3 +76,45 @@ func TestSuppressions_ListFiltersByOrigin(t *testing.T) {
 		t.Errorf("origin=spam: %d, want 422", resp.StatusCode)
 	}
 }
+
+func TestSuppressions_Batch(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	_, existing := do(t, s, http.MethodPost, "suppressions", nil, `{"email":"old@example.com"}`)
+
+	for _, body := range []string{`{}`, `{"emails":[]}`, `{"emails":["ok@example.com","nope"]}`} {
+		if resp, got := do(t, s, http.MethodPost, "suppressions/batch/add", nil, body); resp.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("add %s: %d %v, want 422", body, resp.StatusCode, got)
+		}
+	}
+	if n := len(s.Collection(SuppressionsCollection).List()); n != 1 {
+		t.Fatalf("%d suppressions after rejected batches, want 1", n)
+	}
+
+	_, added := do(t, s, http.MethodPost, "suppressions/batch/add", nil, `{"emails":["New@Example.com","new@example.com","OLD@example.com"]}`)
+	data := added["data"].([]any)
+	if len(data) != 2 || data[1].(map[string]any)["id"] != existing["id"] {
+		t.Errorf("add = %v, want two entries, the second the existing id %v", added, existing["id"])
+	}
+	newID := data[0].(map[string]any)["id"].(string)
+	if _, got := do(t, s, http.MethodGet, "suppressions/"+newID, nil, ""); got["email"] != "new@example.com" || got["origin"] != "manual" {
+		t.Errorf("added suppression = %v", got)
+	}
+
+	for _, body := range []string{`{}`, `{"emails":["a@example.com"],"ids":["` + newID + `"]}`, `{"ids":["not-a-uuid"]}`, `{"ids":[]}`} {
+		if resp, got := do(t, s, http.MethodPost, "suppressions/batch/remove", nil, body); resp.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("remove %s: %d %v, want 422", body, resp.StatusCode, got)
+		}
+	}
+	_, removed := do(t, s, http.MethodPost, "suppressions/batch/remove", nil, `{"ids":["`+newID+`","d91cd9bd-1176-453e-8fc1-35364d380206"]}`)
+	if d := removed["data"].([]any); len(d) != 1 || d[0].(map[string]any)["id"] != newID || d[0].(map[string]any)["deleted"] != true {
+		t.Errorf("remove by id = %v, want only %s", removed, newID)
+	}
+	_, removed = do(t, s, http.MethodPost, "suppressions/batch/remove", nil, `{"emails":["Old@Example.com","gone@example.com"]}`)
+	if d := removed["data"].([]any); len(d) != 1 || d[0].(map[string]any)["id"] != existing["id"] {
+		t.Errorf("remove by email = %v, want only %v", removed, existing["id"])
+	}
+	if n := len(s.Collection(SuppressionsCollection).List()); n != 0 {
+		t.Errorf("%d suppressions left, want 0", n)
+	}
+}

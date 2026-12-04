@@ -47,6 +47,8 @@ const maxAutomationSteps = 150
 //   - GET /automations/{id}/runs lists its runs, newest first, filtered by a
 //     comma-separated status list; run items carry {id, status, started_at,
 //     completed_at, created_at};
+//   - POST /automations/{id}/runs/{run_id}/cancel cancels one run (see
+//     cancelAutomationRun);
 //   - deleting an automation deletes its runs.
 func registerAutomations(s *Server) {
 	s.Handle(http.MethodPost, "/automations", createAutomation)
@@ -133,6 +135,38 @@ func registerAutomations(s *Server) {
 		}
 		WriteList(w, r, items)
 	})
+	s.Handle(http.MethodPost, "/automations/{id}/runs/{run_id}/cancel", cancelAutomationRun)
+}
+
+// cancelAutomationRun cancels one run, per the API reference: a running or
+// quota_exceeded run becomes cancelled (its completed_at set); cancelling a
+// cancelled run succeeds and changes nothing; completed, failed and skipped
+// runs are a 422 validation_error. A run of another automation is a 404, as
+// is an unknown automation. It returns {object: "automation_run", id,
+// status}.
+func cancelAutomationRun(w http.ResponseWriter, r *http.Request, s *Server) {
+	id, runID := r.PathValue("id"), r.PathValue("run_id")
+	if _, ok := s.Collection(AutomationsCollection).Get(id); !ok {
+		automationNotFound(w)
+		return
+	}
+	c := s.Collection(AutomationRunsCollection)
+	run, ok := c.Get(runID)
+	if !ok || run["automation_id"] != id {
+		WriteError(w, http.StatusNotFound, "not_found", "Automation run not found")
+		return
+	}
+	switch run["status"] {
+	case "running", "quota_exceeded":
+		run["status"] = "cancelled"
+		run["completed_at"] = fakeTimestamp()
+		c.Put(runID, run)
+	case "cancelled":
+	default:
+		validationError(fmt.Sprintf("Cannot cancel an automation run with status `%v`.", run["status"])).Write(w)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"object": "automation_run", "id": runID, "status": "cancelled"})
 }
 
 // AddAutomationRun adds a run with the given status to an automation and

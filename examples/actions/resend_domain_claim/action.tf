@@ -7,3 +7,8 @@ action "resend_domain_claim" "example" {
     region = "eu-west-1"
   }
 }
+
+# Then follow the claim's status.
+data "resend_domain_claim" "example" {
+  name = "example.com"
+}

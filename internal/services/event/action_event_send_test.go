@@ -3,7 +3,9 @@ package event_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -103,6 +105,209 @@ func TestAccEventSendAction_contactID(t *testing.T) {
 			},
 		},
 	)
+}
+
+// sendRequests returns the POST /events/send requests the fake recorded.
+func sendRequests() []fakeresend.RecordedRequest {
+	var out []fakeresend.RecordedRequest
+	for _, r := range acctest.Fake().Requests() {
+		if r.Method == "POST" && r.Path == "/events/send" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// uuidKey matches the default Idempotency-Key, a random version 4 UUID.
+var uuidKey = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// countSends returns how many events the fake sent with the given name for
+// the given email.
+func countSends(name, email string) int {
+	n := 0
+	for _, s := range acctest.Fake().Collection(fakeresend.EventSendsCollection).List() {
+		if s["event"] == name && s["email"] == email {
+			n++
+		}
+	}
+	return n
+}
+
+// TestAccEventSendAction_idempotencyKey checks the default key, a random
+// UUID, and an explicit one.
+func TestAccEventSendAction_idempotencyKey(t *testing.T) {
+	acctest.SkipIfReal(t, "inspects the requests the fake recorded")
+	name := acctest.RandomName(t)
+	actionCase(t,
+		resource.TestStep{Config: eventConfig(name, "")},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config:    sendConfig(name, `    email   = "default-key@example.com"`+"\n"+`    payload = { plan = "pro" }`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 1 {
+						return fmt.Errorf("got %d POST /events/send, want 1", len(reqs))
+					}
+					if got := reqs[0].Header.Get("Idempotency-Key"); !uuidKey.MatchString(got) {
+						return fmt.Errorf("Idempotency-Key = %q, want a random UUID", got)
+					}
+					return nil
+				}),
+			},
+		},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config: strings.Replace(sendConfig(name, `    email           = "explicit-key@example.com"
+    idempotency_key = "order/123"`), `"send"`, `"send_explicit"`, 1),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 1 {
+						return fmt.Errorf("got %d POST /events/send, want 1", len(reqs))
+					}
+					if got := reqs[0].Header.Get("Idempotency-Key"); got != "order/123" {
+						return fmt.Errorf("Idempotency-Key = %q, want the explicit key", got)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+// twiceConfig is the event "test" and a resend_event_send action for it
+// with the given body, triggered by two resources in one apply.
+func twiceConfig(name, body string) string {
+	return eventConfig(name, "") + trigger("first", "action.resend_event_send.test") +
+		trigger("second", "action.resend_event_send.test") + fmt.Sprintf(`
+action "resend_event_send" "test" {
+  config {
+    event = resend_event.test.name
+%s
+  }
+}
+`, body)
+}
+
+// TestAccEventSendAction_reinvokeSendsAgain invokes the same send twice
+// without a key: each invocation gets its own key, so the event is sent
+// twice, as in v0.2.0.
+func TestAccEventSendAction_reinvokeSendsAgain(t *testing.T) {
+	acctest.SkipIfReal(t, "inspects the requests the fake recorded")
+	name := acctest.RandomName(t)
+	actionCase(t,
+		resource.TestStep{Config: eventConfig(name, "")},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config:    twiceConfig(name, `    email = "twice@example.com"`),
+		},
+		// Checked in a later step: Terraform may run the actions after the
+		// step's state checks read the fake.
+		resource.TestStep{
+			Config: twiceConfig(name, `    email = "twice@example.com"`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 2 {
+						return fmt.Errorf("got %d POST /events/send, want 2", len(reqs))
+					}
+					a, b := reqs[0].Header.Get("Idempotency-Key"), reqs[1].Header.Get("Idempotency-Key")
+					if !uuidKey.MatchString(a) || !uuidKey.MatchString(b) || a == b {
+						return fmt.Errorf("keys %q and %q, want two different random keys", a, b)
+					}
+					if n := countSends(name, "twice@example.com"); n != 2 {
+						return fmt.Errorf("event sent %d times, want 2", n)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+// TestAccEventSendAction_explicitKeyReplayed invokes a send with an
+// explicit key twice: the fake, like Resend, replays the second and sends
+// the event once.
+func TestAccEventSendAction_explicitKeyReplayed(t *testing.T) {
+	acctest.SkipIfReal(t, "inspects the requests the fake recorded")
+	name := acctest.RandomName(t)
+	body := `    email           = "once@example.com"
+    idempotency_key = "signup/once"`
+	actionCase(t,
+		resource.TestStep{Config: eventConfig(name, "")},
+		resource.TestStep{
+			PreConfig: func() { acctest.Fake().ResetRequests() },
+			Config:    twiceConfig(name, body),
+		},
+		resource.TestStep{
+			Config: twiceConfig(name, body),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 2 {
+						return fmt.Errorf("got %d POST /events/send, want 2", len(reqs))
+					}
+					for _, r := range reqs {
+						if got := r.Header.Get("Idempotency-Key"); got != "signup/once" {
+							return fmt.Errorf("Idempotency-Key = %q, want the explicit key", got)
+						}
+					}
+					if n := countSends(name, "once@example.com"); n != 1 {
+						return fmt.Errorf("event sent %d times, want 1", n)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+// TestAccEventSendAction_retryReusesKey fails the first send with a 500:
+// the provider retries with the same default key, and the event is sent
+// once.
+func TestAccEventSendAction_retryReusesKey(t *testing.T) {
+	acctest.SkipIfReal(t, "injects a server error")
+	name := acctest.RandomName(t)
+	actionCase(t,
+		resource.TestStep{Config: eventConfig(name, "")},
+		resource.TestStep{
+			PreConfig: func() {
+				acctest.Fake().ResetRequests()
+				acctest.Fake().FailNext(http.MethodPost, "/events/send", http.StatusInternalServerError, nil,
+					`{"statusCode":500,"name":"internal_server_error","message":"Try again."}`)
+			},
+			Config: sendConfig(name, `    email = "retry@example.com"`),
+		},
+		resource.TestStep{
+			Config: sendConfig(name, `    email = "retry@example.com"`),
+			ConfigStateChecks: []statecheck.StateCheck{
+				acctest.CheckFunc(func() error {
+					reqs := sendRequests()
+					if len(reqs) != 2 {
+						return fmt.Errorf("got %d POST /events/send, want the failed one and its retry", len(reqs))
+					}
+					a, b := reqs[0].Header.Get("Idempotency-Key"), reqs[1].Header.Get("Idempotency-Key")
+					if !uuidKey.MatchString(a) || a != b {
+						return fmt.Errorf("keys %q and %q, want the same random key on the retry", a, b)
+					}
+					if n := countSends(name, "retry@example.com"); n != 1 {
+						return fmt.Errorf("event sent %d times, want 1", n)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+func TestAccEventSendAction_idempotencyKeyLength(t *testing.T) {
+	name := acctest.RandomName(t)
+	actionCase(t, resource.TestStep{
+		Config: sendConfig(name, `    email           = "someone@example.com"
+    idempotency_key = "`+strings.Repeat("k", 257)+`"`),
+		ExpectError: regexp.MustCompile(`(?s)idempotency_key.*between 1 and 256`),
+	})
 }
 
 func TestAccEventSendAction_exactlyOneOf(t *testing.T) {

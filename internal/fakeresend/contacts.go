@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -64,7 +65,8 @@ type topicSubscription struct {
 //   - GET /contacts/{id}/topics lists subscribed topics; PATCH sets them
 //     (an array of {id, subscription}, as the SDKs send, or {"topics": [...]});
 //   - POST /contacts/imports imports a multipart CSV at once but reports
-//     queued, in_progress, then completed on successive GETs.
+//     queued, in_progress, then completed on successive GETs;
+//   - GET /contacts/imports lists imports, optionally of one status.
 func registerContacts(s *Server) {
 	s.Handle(http.MethodPost, "/contacts", createContact)
 	s.Handle(http.MethodGet, "/contacts", func(w http.ResponseWriter, r *http.Request, s *Server) {
@@ -136,6 +138,7 @@ func registerContacts(s *Server) {
 	})
 	s.Handle(http.MethodPatch, "/contacts/{id}/topics", updateContactTopics)
 	s.Handle(http.MethodPost, "/contacts/imports", createContactImport)
+	s.Handle(http.MethodGet, "/contacts/imports", listContactImports)
 }
 
 func contactNotFound(w http.ResponseWriter) {
@@ -628,7 +631,7 @@ func createContactImport(w http.ResponseWriter, r *http.Request, s *Server) {
 		setSubscriptions(s, id, topics)
 	}
 	id := s.Collection(ContactImportsCollection).Create(map[string]any{
-		"status": "queued", "created_at": now, "counts": counts, "polls": 0,
+		"status": "queued", "created_at": now, "completed_at": nil, "counts": counts, "polls": 0,
 	})
 	WriteJSON(w, http.StatusOK, map[string]any{"object": "contact_import", "id": id})
 }
@@ -651,15 +654,49 @@ func getContactImport(w http.ResponseWriter, s *Server, id string) {
 		imp["status"] = "in_progress"
 	case polls >= contactImportPollsToComplete:
 		imp["status"] = "completed"
+		if imp["completed_at"] == nil {
+			imp["completed_at"] = time.Now().UTC().Format("2006-01-02 15:04:05.999999-07")
+		}
 	case polls >= 1:
 		imp["status"] = "in_progress"
 	}
 	imp["polls"] = polls + 1
 	c.Put(id, imp)
+	WriteJSON(w, http.StatusOK, contactImportView(id, imp))
+}
 
-	out := map[string]any{"object": "contact_import", "id": id, "status": imp["status"], "created_at": imp["created_at"]}
-	if imp["status"] == "completed" {
+// contactImportStatuses are the statuses GET /contacts/imports filters by.
+var contactImportStatuses = []string{"queued", "in_progress", "completed", "failed"}
+
+// listContactImports lists the imports newest first, as they stand (listing
+// does not advance them), filtered by status (else 422). Assumption,
+// unconfirmed against the real API: an unknown status is a 422
+// validation_error, as for other list filters.
+func listContactImports(w http.ResponseWriter, r *http.Request, s *Server) {
+	status := r.URL.Query().Get("status")
+	if r.URL.Query().Has("status") && !slices.Contains(contactImportStatuses, status) {
+		validationError("The `status` parameter must be `queued`, `in_progress`, `completed` or `failed`.").Write(w)
+		return
+	}
+	var items []map[string]any
+	for _, imp := range s.Collection(ContactImportsCollection).List() {
+		if status == "" || imp["status"] == status {
+			items = append(items, contactImportView(imp["id"].(string), imp))
+		}
+	}
+	WriteList(w, r, items)
+}
+
+// contactImportView is an import as the API returns it: completed_at null
+// and no counts while it is queued or in progress. Assumption, unconfirmed
+// against the real API: the reference only shows a completed import.
+func contactImportView(id string, imp map[string]any) map[string]any {
+	out := map[string]any{
+		"object": "contact_import", "id": id, "status": imp["status"],
+		"created_at": imp["created_at"], "completed_at": imp["completed_at"],
+	}
+	if imp["status"] != "queued" && imp["status"] != "in_progress" {
 		out["counts"] = imp["counts"]
 	}
-	WriteJSON(w, http.StatusOK, out)
+	return out
 }

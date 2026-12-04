@@ -16,7 +16,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -238,17 +237,21 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"capabilities": schema.SingleNestedAttribute{
 				MarkdownDescription: "What the domain is set up for; at least one capability must be " +
 					"enabled. When omitted, the domain is created with the API defaults (sending enabled, " +
-					"receiving disabled) and the current settings are kept afterwards. Updated in place.",
+					"receiving disabled), and removing it from the configuration later keeps the current " +
+					"settings (including after import). Within it, an omitted capability takes its default. " +
+					"Updated in place.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+				// The capabilities' defaults are applied in ModifyPlan, not with
+				// Default: the framework applies nested defaults even when the
+				// block is omitted, which planned an update on every run.
 				Attributes: map[string]schema.Attribute{
 					"sending": schema.StringAttribute{
 						MarkdownDescription: "`enabled` (the default) or `disabled`. Sending needs the `spf_mx`, " +
 							"`spf_txt` and `dkim` records.",
 						Optional:   true,
 						Computed:   true,
-						Default:    stringdefault.StaticString(capabilityEnabled),
 						Validators: []validator.String{stringvalidator.OneOf(capStatuses...)},
 					},
 					"receiving": schema.StringAttribute{
@@ -256,7 +259,6 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 							"`receiving_mx` record.",
 						Optional:   true,
 						Computed:   true,
-						Default:    stringdefault.StaticString(capabilityDisabled),
 						Validators: []validator.String{stringvalidator.OneOf(capStatuses...)},
 					},
 				},
@@ -357,6 +359,18 @@ func (r *domainResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 		resp.Diagnostics.Append(req.State.Get(ctx, state)...)
 		if resp.Diagnostics.HasError() {
 			return
+		}
+	}
+
+	// A configured capabilities block gets the defaults for the capabilities
+	// it omits. An omitted block keeps the current settings (by
+	// UseStateForUnknown), or the API defaults on create.
+	if !config.Capabilities.IsNull() && !config.Capabilities.IsUnknown() {
+		plan.Capabilities = capabilitiesWithDefaults(config.Capabilities)
+		if state != nil && !plan.Capabilities.Equal(state.Capabilities) {
+			// The framework marks status unknown only for changes it sees
+			// itself, and a default filled in here is not one of them.
+			plan.Status = types.StringUnknown()
 		}
 	}
 

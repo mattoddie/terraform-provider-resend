@@ -418,6 +418,68 @@ func expectPatchCapability(capability, value string) error {
 	return fmt.Errorf("no PATCH /domains/{id} sent capabilities.%s = %q; PATCH bodies: %v", capability, value, bodies)
 }
 
+// TestAccDomain_capabilitiesRemoved checks that removing the capabilities
+// block keeps the current capabilities, as removing other optional settings
+// does, and plans no change; and that a capability omitted inside the block
+// takes its default.
+func TestAccDomain_capabilitiesRemoved(t *testing.T) {
+	name := acctest.TestDomain(t)
+	empty := []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}
+	caps := func(sending, receiving string) knownvalue.Check {
+		return knownvalue.ObjectExact(map[string]knownvalue.Check{
+			"sending":   knownvalue.StringExact(sending),
+			"receiving": knownvalue.StringExact(receiving),
+		})
+	}
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: domainConfig(name, `  capabilities = { sending = "enabled", receiving = "enabled" }`),
+			},
+			{
+				Config:           domainConfig(name, ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: empty, PostApplyPostRefresh: empty},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("capabilities"), caps("enabled", "enabled")),
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("records"), knownvalue.MapSizeExact(4)),
+				},
+			},
+			{
+				// Another change keeps them too.
+				Config: domainConfig(name, `  open_tracking = true`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(domainAddr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectKnownValue(domainAddr, tfjsonpath.New("capabilities"), caps("enabled", "enabled")),
+					},
+					PostApplyPostRefresh: empty,
+				},
+			},
+			{
+				// An omitted receiving inside the block is disabled.
+				Config: domainConfig(name, "  open_tracking = true\n  capabilities = { sending = \"enabled\" }"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(domainAddr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectKnownValue(domainAddr, tfjsonpath.New("capabilities"), caps("enabled", "disabled")),
+						plancheck.ExpectUnknownValue(domainAddr, tfjsonpath.New("status")),
+					},
+					PostApplyPostRefresh: empty,
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("records"), sendingRecords),
+				},
+			},
+			{
+				Config:           domainConfig(name, `  open_tracking = true`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: empty},
+			},
+		},
+	})
+}
+
 func TestAccDomain_mixedCaseName(t *testing.T) {
 	name := mixedCase(acctest.TestDomain(t))
 	resource.Test(t, resource.TestCase{

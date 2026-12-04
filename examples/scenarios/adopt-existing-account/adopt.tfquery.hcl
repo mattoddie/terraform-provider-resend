@@ -75,3 +75,42 @@ list "resend_inbox" "all" {
   provider         = resend
   include_resource = true
 }
+
+# Labels and agent settings belong to an inbox, so these list blocks take one
+# instance per inbox that list.resend_inbox.all finds.
+list "resend_inbox_label" "all" {
+  provider         = resend
+  include_resource = true
+  for_each         = toset([for r in list.resend_inbox.all.data : r.identity.id])
+
+  config {
+    inbox_id = each.value
+  }
+}
+
+list "resend_inbox_agent" "all" {
+  provider         = resend
+  include_resource = true
+}
+
+# Segment memberships and topic subscriptions belong to a contact: one
+# instance, and one request, per contact that list.resend_contact.all finds.
+list "resend_contact_segment" "all" {
+  provider         = resend
+  include_resource = true
+  for_each         = toset([for r in list.resend_contact.all.data : r.identity.id])
+
+  config {
+    contact_id = each.value
+  }
+}
+
+list "resend_contact_topic_subscription" "all" {
+  provider         = resend
+  include_resource = true
+  for_each         = toset([for r in list.resend_contact.all.data : r.identity.id])
+
+  config {
+    contact_id = each.value
+  }
+}

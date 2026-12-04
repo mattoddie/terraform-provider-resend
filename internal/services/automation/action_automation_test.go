@@ -102,6 +102,87 @@ func TestAccAutomationDuplicateAction_basic(t *testing.T) {
 	)
 }
 
+// runCancelConfig is a resend_automation_run_cancel action "test" for the
+// given run of resend_automation.test, triggered once.
+func runCancelConfig(runID string) string {
+	return trigger("cancel", "action.resend_automation_run_cancel.test") + fmt.Sprintf(`
+action "resend_automation_run_cancel" "test" {
+  config {
+    automation_id = resend_automation.test.id
+    run_id        = %q
+  }
+}
+`, runID)
+}
+
+// putRun adds a run with a known ID to the automation in the fake, so a
+// configuration can name it.
+func putRun(t *testing.T, automationName, runID, status string) {
+	t.Helper()
+	acctest.Fake().Collection(fakeresend.AutomationRunsCollection).Put(runID, map[string]any{
+		"automation_id": fakeAutomationID(t, automationName), "status": status,
+		"started_at": "2026-12-04T10:00:00.000Z", "completed_at": nil, "created_at": "2026-12-04T10:00:00.000Z",
+	})
+}
+
+// TestAccAutomationRunCancelAction_basic cancels a running run. Runs cannot
+// be started on demand against the real API, so it runs against the fake.
+func TestAccAutomationRunCancelAction_basic(t *testing.T) {
+	acctest.SkipIfReal(t, "needs an automation run, which only the fake can seed")
+	c := newConfig(t)
+	name := acctest.RandomName(t)
+	const runID = "7f1c2b3a-0000-4000-8000-000000000001"
+	actionCase(t,
+		resource.TestStep{Config: c.basic(name)},
+		resource.TestStep{
+			PreConfig: func() {
+				putRun(t, name, runID, "running")
+				resetRequests()
+			},
+			Config: c.basic(name) + runCancelConfig(runID),
+			ConfigStateChecks: []statecheck.StateCheck{
+				expectRequests("POST", "/automations/[^/]+/runs/"+runID+"/cancel", 1),
+				acctest.CheckFunc(func() error {
+					run, ok := acctest.Fake().Collection(fakeresend.AutomationRunsCollection).Get(runID)
+					if !ok || run["status"] != "cancelled" {
+						return fmt.Errorf("run = %v, want cancelled", run)
+					}
+					return nil
+				}),
+			},
+		},
+	)
+}
+
+// TestAccAutomationRunCancelAction_finished shows Resend's error for a run
+// that has already completed.
+func TestAccAutomationRunCancelAction_finished(t *testing.T) {
+	acctest.SkipIfReal(t, "needs an automation run, which only the fake can seed")
+	c := newConfig(t)
+	name := acctest.RandomName(t)
+	const runID = "7f1c2b3a-0000-4000-8000-000000000002"
+	actionCase(t,
+		resource.TestStep{Config: c.basic(name)},
+		resource.TestStep{
+			PreConfig:   func() { putRun(t, name, runID, "completed") },
+			Config:      c.basic(name) + runCancelConfig(runID),
+			ExpectError: regexp.MustCompile(`(?s)Cancelling automation run.*completed`),
+		},
+	)
+}
+
+func TestAccAutomationRunCancelAction_missing(t *testing.T) {
+	c := newConfig(t)
+	name := acctest.RandomName(t)
+	actionCase(t,
+		resource.TestStep{Config: c.basic(name)},
+		resource.TestStep{
+			Config:      c.basic(name) + runCancelConfig("d91cd9bd-1176-453e-8fc1-35364d380206"),
+			ExpectError: regexp.MustCompile(`Cancelling automation run`),
+		},
+	)
+}
+
 func TestAccAutomationDuplicateAction_missing(t *testing.T) {
 	actionCase(t, resource.TestStep{
 		Config:      trigger("copy", "action.resend_automation_duplicate.test") + actionConfig("duplicate", `"d91cd9bd-1176-453e-8fc1-35364d380206"`),

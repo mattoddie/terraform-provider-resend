@@ -1,6 +1,6 @@
 // Package inbox implements the resend_inbox, resend_inbox_label and
 // resend_inbox_agent resources, the resend_inbox and resend_inboxes data
-// sources and the resend_inbox list resource.
+// sources and list resources of all three resources.
 package inbox
 
 import (

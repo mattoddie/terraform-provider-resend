@@ -57,8 +57,8 @@ func (a *domainClaimAction) Schema(_ context.Context, _ action.SchemaRequest, re
 			"Resend creates a placeholder domain and a claim with a `TXT` record proving ownership, then the " +
 			"action asks Resend to verify the claim; both steps report the claim's status and the `TXT` " +
 			"record as progress. Verification runs in the background while the claim is `pending`, until it " +
-			"expires (the progress shows when), so publish the `TXT` record promptly. Follow the claim in " +
-			"the Resend dashboard. Invoking the action again starts a new claim, which may supersede this " +
+			"expires (the progress shows when), so publish the `TXT` record promptly. Follow the claim with " +
+			"the `resend_domain_claim` data source or in the Resend dashboard. Invoking the action again starts a new claim, which may supersede this " +
 			"one with a new `TXT` record.",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{

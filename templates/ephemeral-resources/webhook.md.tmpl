@@ -1,0 +1,18 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.RenderedProviderName}}"
+subcategory: "Webhooks"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile "examples/ephemeral-resources/resend_webhook/ephemeral-resource.tf" }}
+
+Terraform opens it in every plan and apply, so it always returns the secret as Resend has it then. After a rotation, raise the version of the write-only attribute that receives it, or the new secret is not written. The `resend_webhook` managed resource also holds the secret, in state; the [secrets and state guide](../guides/secrets-and-state#keeping-a-webhook-signing-secret-out-of-state) compares the two.
+
+{{ .SchemaMarkdown | trimspace }}

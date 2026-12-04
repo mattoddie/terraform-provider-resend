@@ -149,12 +149,29 @@ func TestContacts_ImportProgressesAndCounts(t *testing.T) {
 
 	var statuses []string
 	var last map[string]any
-	for range 3 {
+	for i := range 3 {
 		_, last = do(t, s, http.MethodGet, "contacts/imports/"+id, nil, "")
 		statuses = append(statuses, last["status"].(string))
+		if done := last["completed_at"] != nil; done != (i == 2) {
+			t.Errorf("poll %d: completed_at = %v", i, last["completed_at"])
+		}
+		if i == 0 {
+			// Listing shows the import as it stands, without advancing it.
+			_, page := do(t, s, http.MethodGet, "contacts/imports?status=queued", nil, "")
+			if data := page["data"].([]any); len(data) != 1 || data[0].(map[string]any)["id"] != id {
+				t.Errorf("queued imports = %v", page)
+			}
+			_, page = do(t, s, http.MethodGet, "contacts/imports?status=completed", nil, "")
+			if data := page["data"].([]any); len(data) != 0 {
+				t.Errorf("completed imports = %v", page)
+			}
+		}
 	}
 	if strings.Join(statuses, ",") != "queued,in_progress,completed" {
 		t.Errorf("statuses = %v", statuses)
+	}
+	if resp, _ := do(t, s, http.MethodGet, "contacts/imports?status=done", nil, ""); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("unknown status: %d, want 422", resp.StatusCode)
 	}
 	counts := last["counts"].(map[string]any)
 	if counts["total"] != 3.0 || counts["created"] != 1.0 || counts["updated"] != 1.0 || counts["failed"] != 1.0 {

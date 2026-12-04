@@ -1,5 +1,7 @@
-// Package webhook implements the resend_webhook resource, data source and list
-// resource, resend_webhooks and the resend_webhook_event_replay action.
+// Package webhook implements the resend_webhook resource, data source, list
+// resource and ephemeral resource, resend_webhooks, the resend_webhook_event
+// and resend_webhook_events data sources and the resend_webhook_event_replay
+// action.
 package webhook
 
 import (

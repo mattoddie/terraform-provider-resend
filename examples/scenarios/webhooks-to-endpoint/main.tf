@@ -50,8 +50,14 @@ resource "aws_secretsmanager_secret_version" "resend_webhook" {
   secret_string_wo_version = var.signing_secret_version
 }
 
+# The failed deliveries among the webhook's 100 newest events.
+data "resend_webhook_events" "failed" {
+  webhook_id = resend_webhook.app.id
+  status     = ["failed"]
+}
+
 # Delivers one event to the endpoint again, for example after the
-# application was down:
+# application was down (event IDs from the failed_event_ids output):
 #   terraform apply -invoke=action.resend_webhook_event_replay.missed -var replay_event_id=<event ID>
 action "resend_webhook_event_replay" "missed" {
   config {
@@ -62,6 +68,10 @@ action "resend_webhook_event_replay" "missed" {
 
 output "webhook_id" {
   value = resend_webhook.app.id
+}
+
+output "failed_event_ids" {
+  value = data.resend_webhook_events.failed.events[*].id
 }
 
 output "signing_secret_arn" {

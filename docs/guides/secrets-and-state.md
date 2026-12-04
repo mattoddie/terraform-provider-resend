@@ -14,7 +14,9 @@ description: |-
 | `signing_secret` | `resend_webhook` resource | Verifies webhook payloads. Read from Resend on every refresh. Changing `rotate_signing_secret_trigger` rotates it. |
 | `html`, `text` | `resend_email` and `resend_received_email` data sources | Email bodies, which often hold magic links, one-time codes or password-reset URLs. |
 | `request_body`, `response_body` | `resend_log` data source | Requests can hold email content and personal data; responses can hold a new API key's token or a webhook's signing secret. |
+| `payload`, `attempts[*].response` | `resend_webhook_event` data source | The payload sent to your endpoint holds recipients' addresses and subjects; your endpoint's responses can echo it. |
 | `token` | `resend_api_key` ephemeral resource | Not stored. |
+| `signing_secret` | `resend_webhook` ephemeral resource | Not stored. |
 | Provider `api_key` | not stored | Visible to anyone who can read your configuration or variables. |
 | Action arguments | not stored | Saved plan files contain them; see [Action arguments and saved plans](#action-arguments-and-saved-plans). |
 
@@ -36,6 +38,39 @@ If Terraform is killed before closing it, the key is not deleted, so give epheme
 The provider's own `api_key` can also come from an ephemeral value, such as one read from a secrets manager.
 
 A long-lived key, such as one your application uses, needs the managed resource, and its token is in state. Write-only attributes cannot help: Resend generates the token.
+
+## Keeping a webhook signing secret out of state
+
+The `resend_webhook` managed resource stores the signing secret in state. To pass the secret to another system without storing it, read it with the ephemeral `resend_webhook` resource (Terraform 1.10+) in the configuration that needs it, and hand it to a write-only attribute, such as `secret_string_wo` of `aws_secretsmanager_secret_version` (Terraform 1.11+):
+
+```terraform
+# Read the signing secret of a webhook, for example one managed in another
+# configuration, without storing it in this configuration's state or plan.
+ephemeral "resend_webhook" "app" {
+  id = "4dd369bc-aa82-4ff3-97de-514ae3000ee0"
+}
+
+variable "signing_secret_version" {
+  type        = number
+  default     = 1
+  description = "Increase by one after rotating the webhook's secret, to write the new one."
+}
+
+# Hand it to a secret store's write-only attribute, which keeps it out of
+# state too. Write-only values are written again only when the version
+# changes.
+resource "aws_secretsmanager_secret" "resend_webhook" {
+  name = "resend-webhook-signing-secret"
+}
+
+resource "aws_secretsmanager_secret_version" "resend_webhook" {
+  secret_id                = aws_secretsmanager_secret.resend_webhook.id
+  secret_string_wo         = ephemeral.resend_webhook.app.signing_secret
+  secret_string_wo_version = var.signing_secret_version
+}
+```
+
+It only reads the webhook: nothing is created or changed in Resend, and plan and apply each read the secret as it is at that moment. Write-only attributes are written again only when their version changes, so raise the version after rotating the secret. The configuration that manages the webhook still stores the secret in its own state; keeping it out of state altogether means managing the webhook somewhere else, such as the dashboard, and reading it here by ID.
 
 ## Action arguments and saved plans
 

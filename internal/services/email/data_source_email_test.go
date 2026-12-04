@@ -81,9 +81,10 @@ func TestAccReceivedEmailDataSource_basic(t *testing.T) {
 		"from": "Someone <someone@example.org>", "to": []any{"support@example.com"}, "cc": []any{},
 		"bcc": nil, "reply_to": nil, "received_for": []any{"support@example.com"}, "subject": "Help",
 		"html": nil, "text": "Please help", "message_id": "<r1@example.org>",
-		"created_at": "2026-12-04 10:00:00.000000+00",
-		"headers":    map[string]any{"mime-version": "1.0", "x-list": []any{"a", "b"}},
-		"raw":        map[string]any{"download_url": "https://cdn.example.com/raw?token=secret", "expires_at": "x"},
+		"created_at":     "2026-12-04 10:00:00.000000+00",
+		"headers":        map[string]any{"mime-version": "1.0", "x-list": []any{"a", "b"}},
+		"raw":            map[string]any{"download_url": "https://cdn.example.com/raw?token=secret", "expires_at": "x"},
+		"authentication": map[string]any{"spf": "pass", "dkim": "gray", "dmarc": "processing_failed"},
 		"attachments": []any{map[string]any{
 			"id": "att-2", "filename": "logo.png", "content_type": "image/png",
 			"content_disposition": "inline", "content_id": "logo",
@@ -111,6 +112,27 @@ func TestAccReceivedEmailDataSource_basic(t *testing.T) {
 					"content_disposition": str("inline"), "content_id": str("logo"),
 				}),
 			})),
+			statecheck.ExpectKnownValue(ds, tfjsonpath.New("authentication"), knownvalue.ObjectExact(map[string]knownvalue.Check{
+				"spf": str("pass"), "dkim": str("gray"), "dmarc": str("processing_failed"),
+			})),
+		},
+	})
+}
+
+// TestAccReceivedEmailDataSource_noAuthentication reads an email received
+// before Resend reported authentication results.
+func TestAccReceivedEmailDataSource_noAuthentication(t *testing.T) {
+	acctest.SkipIfReal(t, "reads an email seeded in the fake")
+	id := acctest.Fake().Seed(fakeresend.ReceivedEmailsCollection, map[string]any{
+		"from": "someone@example.org", "to": []any{"support@example.com"}, "received_for": []any{"support@example.com"},
+		"subject": "Old", "html": nil, "text": nil, "message_id": nil, "created_at": "2025-01-01 10:00:00.000000+00",
+		"headers": map[string]any{}, "attachments": []any{},
+	})
+	dataCase(t, resource.TestStep{
+		Config: fmt.Sprintf(`data "resend_received_email" "test" { id = %q }`, id),
+		ConfigStateChecks: []statecheck.StateCheck{
+			statecheck.ExpectKnownValue("data.resend_received_email.test", tfjsonpath.New("authentication"), knownvalue.Null()),
+			statecheck.ExpectKnownValue("data.resend_received_email.test", tfjsonpath.New("subject"), str("Old")),
 		},
 	})
 }

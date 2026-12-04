@@ -44,12 +44,18 @@ func (c *Client) SendEmailBatch(ctx context.Context, body json.RawMessage, key s
 }
 
 func (c *Client) doWithKey(ctx context.Context, path string, body json.RawMessage, key string, out any) error {
+	_, err := c.postWithKey(ctx, path, body, key, out)
+	return err
+}
+
+// postWithKey is doWithKey returning the response, whose headers (such as
+// Idempotent-Replayed) stay readable after its body is consumed.
+func (c *Client) postWithKey(ctx context.Context, path string, body json.RawMessage, key string, out any) (*http.Response, error) {
 	req, err := c.sdk.NewRequestWithOptions(ctx, http.MethodPost, path, body, &resend.SendEmailOptions{IdempotencyKey: key})
 	if err != nil {
-		return fmt.Errorf("building POST %s request: %w", path, err)
+		return nil, fmt.Errorf("building POST %s request: %w", path, err)
 	}
-	_, err = c.sdk.Perform(req, out)
-	return err
+	return c.sdk.Perform(req, out)
 }
 
 // Email is GET /emails/{id}. The SDK's lacks scheduled_at and tags and cannot
@@ -102,8 +108,17 @@ func (c *Client) ListEmailAttachments(ctx context.Context, id string, opts *rese
 	return out.Data, out.HasMore, nil
 }
 
+// ReceivedEmailAuthentication is a received email's SPF, DKIM and DMARC
+// results: pass, fail, gray, processing_failed or unknown.
+type ReceivedEmailAuthentication struct {
+	SPF   *string `json:"spf"`
+	DKIM  *string `json:"dkim"`
+	DMARC *string `json:"dmarc"`
+}
+
 // ReceivedEmail is GET /emails/receiving/{id}, without the raw message's
-// signed download URL.
+// signed download URL. The SDK's lacks authentication and cannot tell null
+// html or text from empty.
 type ReceivedEmail struct {
 	ID          string                     `json:"id"`
 	From        string                     `json:"from"`
@@ -119,6 +134,8 @@ type ReceivedEmail struct {
 	MessageID   *string                    `json:"message_id"`
 	CreatedAt   string                     `json:"created_at"`
 	Attachments []AttachmentMeta           `json:"attachments"`
+	// Authentication is null for emails received before Resend added it.
+	Authentication *ReceivedEmailAuthentication `json:"authentication"`
 }
 
 // GetReceivedEmail reads a received email by id.

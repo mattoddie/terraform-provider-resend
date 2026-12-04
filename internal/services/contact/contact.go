@@ -1,7 +1,8 @@
 // Package contact implements Resend contacts and their associations: the
 // resend_contact, resend_contact_segment and resend_contact_topic_subscription
-// resources, the resend_contact and resend_contacts data sources, the
-// resend_contact list resource and the resend_contact_import action.
+// resources, the resend_contact, resend_contacts and resend_contact_imports
+// data sources, list
+// resources of all three and the resend_contact_import action.
 package contact
 
 import (

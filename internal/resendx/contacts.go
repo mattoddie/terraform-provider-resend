@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+
+	"github.com/resend/resend-go/v4"
 )
 
 // UpdateContactRequest is the body of PATCH /contacts/{id}. Unlike the SDK's
@@ -33,6 +35,37 @@ func (r UpdateContactRequest) MarshalJSON() ([]byte, error) {
 		body["properties"] = r.Properties
 	}
 	return json.Marshal(body)
+}
+
+// ContactImport is an item of GET /contacts/imports; the SDK's lacks
+// completed_at.
+type ContactImport struct {
+	ID          string                      `json:"id"`
+	Status      string                      `json:"status"`
+	CreatedAt   string                      `json:"created_at"`
+	CompletedAt *string                     `json:"completed_at"`
+	Counts      *resend.ContactImportCounts `json:"counts"`
+}
+
+// ListContactImports reads one page of contact imports, newest first, of one
+// status when status is not empty.
+func (c *Client) ListContactImports(ctx context.Context, status string, opts *resend.ListOptions) ([]ContactImport, bool, error) {
+	q := pageQuery(opts)
+	if status != "" {
+		sep := "?"
+		if q != "" {
+			sep = "&"
+		}
+		q += sep + "status=" + url.QueryEscape(status)
+	}
+	var out struct {
+		HasMore bool            `json:"has_more"`
+		Data    []ContactImport `json:"data"`
+	}
+	if err := c.Do(ctx, http.MethodGet, "contacts/imports"+q, nil, &out); err != nil {
+		return nil, false, err
+	}
+	return out.Data, out.HasMore, nil
 }
 
 // UpdateContact updates a contact by id, discarding the response.

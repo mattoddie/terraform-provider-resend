@@ -17,7 +17,7 @@ Asks Resend to redeliver a webhook event, for example after the endpoint was dow
 action "resend_webhook_event_replay" "example" {
   config {
     webhook_id = resend_webhook.events.id
-    event_id   = "5d3b7a1e-9c2f-4b7e-8a41-0e6f3c1d2b90"
+    event_id   = "msg_1srOrx2ZWZBpBUvZwXKQmoEYga2"
   }
 }
 
@@ -30,5 +30,5 @@ action "resend_webhook_event_replay" "example" {
 
 ### Required
 
-- `event_id` (String) The ID of the event to replay, from the Resend API's list of the webhook's events.
+- `event_id` (String) The ID of the event to replay, for example from the `resend_webhook_events` data source.
 - `webhook_id` (String) The ID of the webhook the event was sent to.

@@ -74,6 +74,38 @@ func TestListResults(t *testing.T) {
 	}
 }
 
+func TestListResultsWithIdentity(t *testing.T) {
+	ctx := context.Background()
+	req := list.ListRequest{
+		Limit:          1,
+		ResourceSchema: listRequest(0, false).ResourceSchema,
+		ResourceIdentitySchema: identityschema.Schema{Attributes: map[string]identityschema.Attribute{
+			"parent_id": identityschema.StringAttribute{RequiredForImport: true},
+			"child_id":  identityschema.StringAttribute{RequiredForImport: true},
+		}},
+	}
+	items := []listItem{{"a", "A"}, {"b", "B"}}
+	var got []list.ListResult
+	tfx.ListResultsWithIdentity(ctx, req, items,
+		func(i listItem) (map[string]string, string) {
+			return map[string]string{"parent_id": "p", "child_id": i.id}, i.name
+		},
+		func(listItem, *list.ListResult) { t.Error("filled without include_resource") },
+	)(func(r list.ListResult) bool {
+		got = append(got, r)
+		return true
+	})
+	if len(got) != 1 {
+		t.Fatalf("limit 1: %d results", len(got))
+	}
+	var parent, child types.String
+	got[0].Diagnostics.Append(got[0].Identity.GetAttribute(ctx, path.Root("parent_id"), &parent)...)
+	got[0].Diagnostics.Append(got[0].Identity.GetAttribute(ctx, path.Root("child_id"), &child)...)
+	if got[0].Diagnostics.HasError() || got[0].DisplayName != "A" || parent.ValueString() != "p" || child.ValueString() != "a" {
+		t.Errorf("result = %q, identity %v/%v, diags %v", got[0].DisplayName, parent, child, got[0].Diagnostics)
+	}
+}
+
 func TestListError(t *testing.T) {
 	var got []list.ListResult
 	tfx.ListError("Listing things", errors.New("boom"))(func(r list.ListResult) bool {

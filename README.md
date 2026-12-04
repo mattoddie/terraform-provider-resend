@@ -18,13 +18,13 @@ Every type has a page in the [Registry documentation](https://registry.terraform
 |---|---|---|
 | Domains | `resend_domain`, `resend_domain_verification`, `resend_domain_forge` | verify, claim |
 | API keys | `resend_api_key` (also ephemeral) | |
-| Webhooks | `resend_webhook` | event replay |
+| Webhooks | `resend_webhook` (also ephemeral) | event replay |
 | Templates | `resend_template` | publish, duplicate |
 | Topics | `resend_topic` | |
 | Contacts | `resend_contact`, `resend_contact_property`, `resend_segment`, `resend_contact_segment`, `resend_contact_topic_subscription` | import |
 | Broadcasts | `resend_broadcast` (drafts) | send, cancel, duplicate |
-| Events and automations | `resend_event`, `resend_automation` | send event, stop, duplicate |
-| Suppressions | `resend_suppression` | |
+| Events and automations | `resend_event`, `resend_automation` | send event, stop, duplicate, cancel run |
+| Suppressions | `resend_suppression` | batch add, batch remove |
 | Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | |
 | Email | | send, batch send, reschedule, cancel |
 | Account | data sources for usage, metrics, logs and OAuth grants | revoke OAuth grant |

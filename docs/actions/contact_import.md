@@ -2,12 +2,12 @@
 page_title: "resend_contact_import Action - resend"
 subcategory: "Contacts"
 description: |-
-  Imports contacts from a CSV file (at most 50 MB), optionally adding them to segments and subscribing them to topics, and waits for the import to finish, polling every 5 seconds for at most 30 minutes. It reports how many contacts were created, updated, skipped and failed. Imported contacts are not managed by Terraform. Set exactly one of csv and csv_file; the first row names the columns.
+  Imports contacts from a CSV file (at most 50 MB), optionally adding them to segments and subscribing them to topics, and waits for the import to finish, polling every 5 seconds for at most 30 minutes. It reports how many contacts were created, updated, skipped and failed. Imported contacts are not managed by Terraform. Set exactly one of csv and csv_file; the first row names the columns. The resend_contact_imports data source lists past imports.
 ---
 
 # resend_contact_import (Action)
 
-Imports contacts from a CSV file (at most 50 MB), optionally adding them to segments and subscribing them to topics, and waits for the import to finish, polling every 5 seconds for at most 30 minutes. It reports how many contacts were created, updated, skipped and failed. Imported contacts are not managed by Terraform. Set exactly one of `csv` and `csv_file`; the first row names the columns.
+Imports contacts from a CSV file (at most 50 MB), optionally adding them to segments and subscribing them to topics, and waits for the import to finish, polling every 5 seconds for at most 30 minutes. It reports how many contacts were created, updated, skipped and failed. Imported contacts are not managed by Terraform. Set exactly one of `csv` and `csv_file`; the first row names the columns. The `resend_contact_imports` data source lists past imports.
 
 -> **Data sources may not see the action's effect in the same apply.** They can be read before the action runs, even when they depend on the resource whose `action_trigger` runs it. The next plan or apply sees the change.
 

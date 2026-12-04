@@ -15,7 +15,7 @@ description: |-
 
 ## How verification works
 
-Creating the resource asks Resend to verify the domain, reads it every 10 seconds, and asks again every minute. It succeeds when the domain's `status` and every record of the capabilities in `wait_for` are `verified`. `wait_for` defaults to `["sending"]`; add `tracking` for the tracking `CNAME` or `receiving` for the receiving `MX`. It never waits for the advisory `tracking_caa` record in `resend_domain`'s `extra_records`.
+Creating the resource asks Resend to verify the domain, reads it every 10 seconds, and asks again every minute. It succeeds when the domain's `status` and every record of the capabilities in `wait_for` are `verified` (with `scope`, see [Verifying Forge records](#verifying-forge-records)). `wait_for` defaults to `["sending"]`; add `tracking` for the tracking `CNAME` or `receiving` for the receiving `MX`. It never waits for the advisory `tracking_caa` record in `resend_domain`'s `extra_records`.
 
 - It first checks the domain has records for everything in `wait_for` (`receiving` needs receiving enabled, `tracking` a `tracking_subdomain`), and fails without requesting verification if not.
 - Resend may check records only when asked, so the repeated requests find a record published late. A `failed` status along the way does not end the wait: an early check can fail and a later one succeed.
@@ -23,6 +23,14 @@ Creating the resource asks Resend to verify the domain, reads it every 10 second
 - Ctrl-C while it waits reports the verification as cancelled and, like a timeout, saves nothing.
 
 Add your DNS record resources to `depends_on` so verification starts once they exist. The [domain onboarding guide](../guides/domain-onboarding-cloudflare) shows the whole flow.
+
+## Verifying Forge records
+
+[Enabling Forge](https://resend.com/docs/api-reference/domains/enable-forge) with `resend_domain_forge` adds the Forge return-path `CNAME` (`spf_cname`) and, on a receiving domain, gives `receiving_mx` a new value. Both start `pending`, and a verified domain's `status` becomes `partially_verified`. Verify them with `scope = ["forge"]`, as [Resend recommends](https://resend.com/docs/api-reference/domains/verify-domain): each request then checks only the Forge records, and every other record keeps its status, so sending is never interrupted. The wait ends when every Forge record `wait_for` covers is `verified` (the `CNAME` for `sending`, the `MX` for `receiving`), whatever the domain's `status`: Resend does not say whether the domain returns to `verified` afterwards, so `status` may be saved as `partially_verified`. For a receive-only domain, set `wait_for = ["receiving"]`.
+
+Because the other records are not checked, the domain should already be verified. Creating the resource fails before requesting verification if `wait_for` covers no Forge record (for example `wait_for = ["tracking"]`), or if a record `wait_for` covers is neither verified nor pending, listing those records; remove `scope` to verify every record instead.
+
+{{ tffile "examples/resources/resend_domain_forge/resource.tf" }}
 
 ## Failures and retries
 

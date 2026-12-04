@@ -31,9 +31,15 @@ type webhookBody struct {
 //     status is enabled (default) or disabled, set only by PATCH;
 //   - PATCH /webhooks/{id} changes endpoint, events and status and returns
 //     {object, id};
-//   - seeded events (SeedWebhookEvent) are read at GET
-//     .../events/{event_id} and replayed with POST .../replay, for that
-//     webhook's events only.
+//   - seeded events (SeedWebhookEvent, SeedWebhookEventWith) are listed at
+//     GET /webhooks/{id}/events, newest first, as {id, type, created_at,
+//     status}; read at GET .../events/{event_id} with next_attempt_at and
+//     payload; their delivery attempts listed at GET .../attempts, newest
+//     first, as {id, http_status_code, response, sent_at}; and replayed with
+//     POST .../replay, for that webhook's events only. Both lists page with
+//     limit and after; the API reference says they do not support before,
+//     which the fake rejects with a 422 (assumed: the reference does not
+//     say whether the API rejects or ignores it).
 //
 // The fake accepts any event name; the real API rejects unknown ones, so
 // those tests run against the fake only.
@@ -79,6 +85,46 @@ func registerWebhooks(s *Server) {
 		c.Put(id, h)
 		WriteJSON(w, http.StatusOK, map[string]any{"object": "webhook", "id": id, "signing_secret": secret})
 	})
+	s.Handle(http.MethodGet, "/webhooks/{id}/events", func(w http.ResponseWriter, r *http.Request, s *Server) {
+		id := r.PathValue("id")
+		if _, ok := s.Collection(WebhooksCollection).Get(id); !ok {
+			webhookNotFound(w)
+			return
+		}
+		if r.URL.Query().Has("before") {
+			validationError("The `before` parameter is not supported for this endpoint.").Write(w)
+			return
+		}
+		var items []map[string]any
+		for _, e := range s.Collection(WebhookEventsCollection).List() {
+			if e["webhook_id"] != id {
+				continue
+			}
+			items = append(items, map[string]any{
+				"id": e["id"], "type": e["type"], "created_at": e["created_at"], "status": e["status"],
+			})
+		}
+		WriteList(w, r, items)
+	})
+	s.Handle(http.MethodGet, "/webhooks/{id}/events/{event_id}/attempts", func(w http.ResponseWriter, r *http.Request, s *Server) {
+		if _, ok := webhookEvent(s, r); !ok {
+			webhookEventNotFound(w)
+			return
+		}
+		if r.URL.Query().Has("before") {
+			validationError("The `before` parameter is not supported for this endpoint.").Write(w)
+			return
+		}
+		e, _ := s.Collection(WebhookEventsCollection).Get(r.PathValue("event_id"))
+		attempts, _ := e["attempts"].([]any)
+		items := make([]map[string]any, 0, len(attempts))
+		for _, a := range attempts {
+			if m, ok := a.(map[string]any); ok {
+				items = append(items, m)
+			}
+		}
+		WriteList(w, r, items)
+	})
 	s.Handle(http.MethodGet, "/webhooks/{id}/events/{event_id}", func(w http.ResponseWriter, r *http.Request, s *Server) {
 		e, ok := webhookEvent(s, r)
 		if !ok {
@@ -115,19 +161,65 @@ func webhookEvent(s *Server, r *http.Request) (map[string]any, bool) {
 	return out, true
 }
 
+// WebhookEventSeed describes an event for SeedWebhookEventWith.
+type WebhookEventSeed struct {
+	ID       string         // the event ID, so configs can name it
+	Type     string         // the event type, such as email.sent
+	Status   string         // pending, attempting, success (the default) or failed
+	Payload  map[string]any // defaults to {"type": Type}
+	Attempts []WebhookAttemptSeed
+}
+
+// WebhookAttemptSeed is one delivery attempt of a seeded event, oldest first.
+type WebhookAttemptSeed struct {
+	HTTPStatusCode int
+	Response       string
+}
+
 // SeedWebhookEvent adds a delivered event with the given id (so configs can
 // name it) and type to the webhook, and reports whether the webhook exists.
 func (s *Server) SeedWebhookEvent(webhookID, eventID, eventType string) bool {
+	return s.SeedWebhookEventWith(webhookID, WebhookEventSeed{ID: eventID, Type: eventType})
+}
+
+// SeedWebhookEventWith adds the event to the webhook, after any seeded
+// before it (so it lists first), and reports whether the webhook exists.
+// next_attempt_at is set while the status is pending or attempting, null
+// otherwise, as the API reference describes.
+func (s *Server) SeedWebhookEventWith(webhookID string, e WebhookEventSeed) bool {
 	if _, ok := s.Collection(WebhooksCollection).Get(webhookID); !ok {
 		return false
 	}
-	s.Collection(WebhookEventsCollection).Put(eventID, map[string]any{
+	now := time.Now().UTC()
+	status := e.Status
+	if status == "" {
+		status = "success"
+	}
+	var next any
+	if status == "pending" || status == "attempting" {
+		next = now.Add(5 * time.Minute).Format("2006-01-02T15:04:05.000Z")
+	}
+	payload := e.Payload
+	if payload == nil {
+		payload = map[string]any{"type": e.Type}
+	}
+	attempts := make([]any, len(e.Attempts))
+	for i, a := range e.Attempts {
+		attempts[i] = map[string]any{
+			"id":               "atmpt_" + NewID(),
+			"http_status_code": a.HTTPStatusCode,
+			"response":         a.Response,
+			"sent_at":          now.Add(time.Duration(i-len(e.Attempts)) * time.Minute).Format("2006-01-02T15:04:05.000Z"),
+		}
+	}
+	s.Collection(WebhookEventsCollection).Put(e.ID, map[string]any{
 		"webhook_id":      webhookID,
-		"type":            eventType,
-		"created_at":      time.Now().UTC().Format("2006-01-02T15:04:05.000000+00:00"),
-		"status":          "success",
-		"next_attempt_at": nil,
-		"payload":         map[string]any{"type": eventType},
+		"type":            e.Type,
+		"created_at":      now.Format("2006-01-02T15:04:05.000Z"),
+		"status":          status,
+		"next_attempt_at": next,
+		"payload":         payload,
+		"attempts":        attempts,
 	})
 	return true
 }
