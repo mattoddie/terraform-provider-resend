@@ -136,12 +136,19 @@ func TestAccDomain_update(t *testing.T) {
 				},
 			},
 			{
-				// Everything back to the defaults, set explicitly: false and
-				// "disabled" must reach the API.
+				// Resend never removes a tracking subdomain.
+				Config:      domainConfig(name, ""),
+				ExpectError: regexp.MustCompile(`Tracking subdomain cannot be removed`),
+			},
+			{
+				// Everything else back to the defaults, set explicitly: false
+				// and "disabled" must reach the API. The tracking subdomain
+				// changes.
 				Config: domainConfig(name, `
-  open_tracking  = false
-  click_tracking = false
-  tls            = "opportunistic"
+  open_tracking      = false
+  click_tracking     = false
+  tls                = "opportunistic"
+  tracking_subdomain = "track"
   capabilities = {
     sending   = "enabled"
     receiving = "disabled"
@@ -150,14 +157,22 @@ func TestAccDomain_update(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: update, PostApplyPostRefresh: empty},
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("open_tracking"), knownvalue.Bool(false)),
-					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("tracking_subdomain"), knownvalue.Null()),
-					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("records"), sendingRecords),
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("tracking_subdomain"), knownvalue.StringExact("track")),
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("records"), knownvalue.MapExact(map[string]knownvalue.Check{
+						"spf_mx":   knownvalue.NotNull(),
+						"spf_txt":  knownvalue.NotNull(),
+						"dkim":     knownvalue.NotNull(),
+						"tracking": knownvalue.ObjectPartial(map[string]knownvalue.Check{"name": knownvalue.StringExact("track")}),
+					})),
 				},
 			},
 			{
+				// A replacement, here for the region, may drop it.
 				Config:           domainConfig(name, `  region = "eu-west-1"`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: replace, PostApplyPostRefresh: empty},
 				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("tracking_subdomain"), knownvalue.Null()),
+					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("records"), sendingRecords),
 					statecheck.ExpectKnownValue(domainAddr, tfjsonpath.New("region"), knownvalue.StringExact("eu-west-1")),
 				},
 			},
