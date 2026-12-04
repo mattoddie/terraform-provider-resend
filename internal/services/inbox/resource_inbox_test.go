@@ -99,6 +99,16 @@ func TestAccInbox_forwarding(t *testing.T) {
 					statecheck.ExpectKnownValue(inboxAddr, tfjsonpath.New("receiving_address"), knownvalue.Null()),
 				},
 			},
+			{
+				// A null receiving_address in state is not carried into the
+				// replacement, which gets one.
+				Config:           inboxConfig(address, "  forwarding = true"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: replaceAction(inboxAddr), PostApplyPostRefresh: emptyPlan},
+				ConfigStateChecks: []statecheck.StateCheck{
+					differentID.AddStateValue(inboxAddr, tfjsonpath.New("id")),
+					statecheck.ExpectKnownValue(inboxAddr, tfjsonpath.New("receiving_address"), knownvalue.NotNull()),
+				},
+			},
 		},
 	})
 }
@@ -111,7 +121,12 @@ func TestAccInbox_update(t *testing.T) {
 	update := func(cfg string, checks ...statecheck.StateCheck) resource.TestStep {
 		return resource.TestStep{
 			Config:           cfg,
-			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: updateAction(inboxAddr), PostApplyPostRefresh: emptyPlan},
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				// An in-place update keeps the null receiving_address known.
+				PreApply: append(updateAction(inboxAddr),
+					plancheck.ExpectKnownValue(inboxAddr, tfjsonpath.New("receiving_address"), knownvalue.Null())),
+				PostApplyPostRefresh: emptyPlan,
+			},
 			ConfigStateChecks: append([]statecheck.StateCheck{
 				sameID.AddStateValue(inboxAddr, tfjsonpath.New("id")),
 			}, checks...),
