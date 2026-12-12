@@ -104,7 +104,7 @@ func (r *contactSegmentResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 	if _, err := r.client.SDK.Contacts.Segments.AddWithContext(ctx, &resend.AddContactSegmentRequest{
-		ContactId: url.PathEscape(cid), SegmentId: url.PathEscape(sid),
+		ContactId: cid, SegmentId: url.PathEscape(sid),
 	}); err != nil {
 		tfx.AddError(&resp.Diagnostics, "Adding contact to segment", err)
 		return
@@ -145,7 +145,7 @@ func (r *contactSegmentResource) Read(ctx context.Context, req resource.ReadRequ
 // missing contact is a not-found error.
 func (r *contactSegmentResource) inSegment(ctx context.Context, cid, sid string) (bool, error) {
 	segments, err := tfx.ListAll(ctx, func(ctx context.Context, opts *resend.ListOptions) ([]resend.Segment, bool, error) {
-		resp, err := r.client.SDK.Contacts.Segments.ListWithOptions(ctx, &resend.ListContactSegmentsRequest{ContactId: url.PathEscape(cid)}, opts)
+		resp, err := r.client.SDK.Contacts.Segments.ListWithOptions(ctx, &resend.ListContactSegmentsRequest{ContactId: cid}, opts)
 		return resp.Data, resp.HasMore, err
 	}, func(s resend.Segment) string { return s.Id })
 	if err != nil {
@@ -173,7 +173,7 @@ func (r *contactSegmentResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 	if _, err := r.client.SDK.Contacts.Segments.RemoveWithContext(ctx, &resend.RemoveContactSegmentRequest{
-		ContactId: url.PathEscape(state.ContactID.ValueString()), SegmentId: url.PathEscape(state.SegmentID.ValueString()),
+		ContactId: state.ContactID.ValueString(), SegmentId: url.PathEscape(state.SegmentID.ValueString()),
 	}); err != nil && !resendx.IsNotFound(err) {
 		tfx.AddError(&resp.Diagnostics, "Removing contact from segment", err)
 	}

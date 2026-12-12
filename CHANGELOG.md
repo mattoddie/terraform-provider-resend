@@ -2,6 +2,13 @@
 
 All notable changes to this provider are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Dependencies
+
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix standard library and HTTP/2 vulnerabilities (GO-2026-7037, GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052).
+- Updated `resend-go` to 4.16.0. It now escapes contact IDs and emails in request paths itself, so the provider no longer escapes them first. Without that change, contacts whose email contains `%`, `?`, `#` or `/` were escaped twice and not found.
+
 ## 0.3.0 (2026-12-04)
 
 ### Domains

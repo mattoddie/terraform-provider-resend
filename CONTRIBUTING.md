@@ -27,7 +27,7 @@ templates/, examples/       inputs to the generated documentation in docs/
 
 - **transport** paces requests and retries as the [rate limits guide](templates/guides/rate-limits-and-retries.md.tmpl) describes; keep the two in step. A 5xx or network error is retried only when repeating cannot create a duplicate: never for a `POST` without an `Idempotency-Key`.
 - **clients:** `clients.New` builds the SDK client (`SDK`) and a `resendx` client (`X`) on the same transport; every type gets them in `Configure` with `clients.FromResource`.
-- **resendx:** `Do(ctx, method, path, body, out)` covers endpoints the SDK lacks; prefer the SDK otherwise. Report errors with `tfx.AddError(&resp.Diagnostics, "Creating domain", err)`. Wrap every path value in `url.PathEscape`, except arguments to the SDK's inbox and suppression methods, which escape it already.
+- **resendx:** `Do(ctx, method, path, body, out)` covers endpoints the SDK lacks; prefer the SDK otherwise. Report errors with `tfx.AddError(&resp.Diagnostics, "Creating domain", err)`. Wrap every path value in `url.PathEscape`, except contact IDs and emails passed to the SDK's contact methods (including contact segments and topics) and arguments to its inbox and suppression methods, which the SDK escapes itself.
 - **tfx** has helpers for pagination, list results, the deferred state save in `Create` (`SaveCreated`), import by ID or identity, plan modifiers and the `LowercaseEqualType` email type. Look there before writing one.
 - **services:** each area exports its types from `exports.go`, registered in `internal/provider/provider.go`. `internal/services/domain` is the reference implementation.
 

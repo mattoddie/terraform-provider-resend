@@ -2,7 +2,6 @@ package contact
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	listschema "github.com/hashicorp/terraform-plugin-framework/list/schema"
@@ -61,7 +60,7 @@ func (l *topicSubscriptionListResource) List(ctx context.Context, req list.ListR
 		return
 	}
 	topics, err := tfx.ListUpTo(ctx, int(req.Limit), func(ctx context.Context, opts *resend.ListOptions) ([]resend.ContactTopic, bool, error) {
-		resp, err := l.client.SDK.Contacts.Topics.ListWithOptions(ctx, url.PathEscape(cid), opts)
+		resp, err := l.client.SDK.Contacts.Topics.ListWithOptions(ctx, cid, opts)
 		return resp.Data, resp.HasMore, err
 	}, func(t resend.ContactTopic) string { return t.Id })
 	if err != nil {

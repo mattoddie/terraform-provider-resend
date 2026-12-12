@@ -2,7 +2,6 @@ package contact
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/list"
@@ -78,7 +77,7 @@ func (l *contactSegmentListResource) List(ctx context.Context, req list.ListRequ
 		return
 	}
 	segments, err := tfx.ListUpTo(ctx, int(req.Limit), func(ctx context.Context, opts *resend.ListOptions) ([]resend.Segment, bool, error) {
-		resp, err := l.client.SDK.Contacts.Segments.ListWithOptions(ctx, &resend.ListContactSegmentsRequest{ContactId: url.PathEscape(cid)}, opts)
+		resp, err := l.client.SDK.Contacts.Segments.ListWithOptions(ctx, &resend.ListContactSegmentsRequest{ContactId: cid}, opts)
 		return resp.Data, resp.HasMore, err
 	}, func(s resend.Segment) string { return s.Id })
 	if err != nil {

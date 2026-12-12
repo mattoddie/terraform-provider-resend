@@ -3,7 +3,6 @@ package contact
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -165,7 +164,7 @@ func (r *contactResource) Create(ctx context.Context, req resource.CreateRequest
 	// stores emails lower-cased, so look the email up the same way.
 	email := plan.Email.ValueString()
 	normalized := strings.ToLower(strings.TrimSpace(email))
-	switch existing, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(normalized)}); {
+	switch existing, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: normalized}); {
 	case err == nil:
 		addContactExists(&resp.Diagnostics, email, existing.Id)
 		return
@@ -201,7 +200,7 @@ func (r *contactResource) Create(ctx context.Context, req resource.CreateRequest
 	defer tfx.SaveCreated(ctx, resp, &state, created.Id)
 
 	// The create response has only the id; read the contact back.
-	c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(created.Id)})
+	c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: created.Id})
 	if err != nil {
 		tfx.AddError(&resp.Diagnostics, "Reading the new contact", err)
 		return
@@ -228,7 +227,7 @@ func (r *contactResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(state.ID.ValueString())})
+	c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: state.ID.ValueString()})
 	if err != nil {
 		if resendx.IsNotFound(err) {
 			tfx.RemoveResource(ctx, resp, state.ID.ValueString())
@@ -280,7 +279,7 @@ func (r *contactResource) Update(ctx context.Context, req resource.UpdateRequest
 	if newState.Unsubscribed.IsUnknown() {
 		newState.Unsubscribed = state.Unsubscribed
 	}
-	c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(id)})
+	c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: id})
 	if err != nil {
 		tfx.AddError(&resp.Diagnostics, "Reading contact after update", err)
 	} else {
@@ -296,7 +295,7 @@ func (r *contactResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.client.SDK.Contacts.RemoveWithContext(ctx, &resend.RemoveContactOptions{Id: url.PathEscape(state.ID.ValueString())})
+	_, err := r.client.SDK.Contacts.RemoveWithContext(ctx, &resend.RemoveContactOptions{Id: state.ID.ValueString()})
 	if err != nil && !resendx.IsNotFound(err) {
 		tfx.AddError(&resp.Diagnostics, "Deleting contact", err)
 	}
@@ -309,7 +308,7 @@ const importedKey = "imported"
 // ImportState imports by contact ID or email, or by identity.
 func (r *contactResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	tfx.ImportIDOrIdentity(ctx, req, resp, func(ctx context.Context, idOrEmail string) (string, error) {
-		c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(idOrEmail)})
+		c, err := r.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: idOrEmail})
 		return c.Id, err
 	})
 	if !resp.Diagnostics.HasError() && resp.Private != nil {

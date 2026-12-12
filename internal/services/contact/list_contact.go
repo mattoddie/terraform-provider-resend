@@ -2,7 +2,6 @@ package contact
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework/list"
 	listschema "github.com/hashicorp/terraform-plugin-framework/list/schema"
@@ -74,7 +73,7 @@ func (l *contactListResource) List(ctx context.Context, req list.ListRequest, st
 
 // readResource fills result.Resource as Read would after an import.
 func (l *contactListResource) readResource(ctx context.Context, id string, result *list.ListResult) {
-	c, err := l.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(id)})
+	c, err := l.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: id})
 	if err != nil {
 		tfx.AddError(&result.Diagnostics, "Reading contact "+id, err)
 		return
