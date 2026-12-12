@@ -3,7 +3,6 @@ package contact
 import (
 	"context"
 	"fmt"
-	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -85,7 +84,7 @@ func (d *contactDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	if config.ID.IsNull() {
 		key, attr, what = config.Email.ValueString(), "email", "email"
 	}
-	c, err := d.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(key)})
+	c, err := d.client.SDK.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: key})
 	if err != nil {
 		if resendx.IsNotFound(err) {
 			resp.Diagnostics.AddAttributeError(path.Root(attr), "Contact not found",
