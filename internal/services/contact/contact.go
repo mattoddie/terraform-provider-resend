@@ -219,7 +219,7 @@ func contactID(ctx context.Context, sdk *resend.Client, idOrEmail string) (strin
 	if !strings.Contains(idOrEmail, "@") {
 		return idOrEmail, nil
 	}
-	c, err := sdk.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: url.PathEscape(idOrEmail)})
+	c, err := sdk.Contacts.GetWithContext(ctx, &resend.GetContactOptions{Id: idOrEmail})
 	return c.Id, err
 }
 

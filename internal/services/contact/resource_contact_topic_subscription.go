@@ -3,7 +3,6 @@ package contact
 import (
 	"context"
 	"fmt"
-	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -93,7 +92,7 @@ func (r *topicSubscriptionResource) Configure(_ context.Context, req resource.Co
 // setSubscription sets the contact's subscription to the topic.
 func (r *topicSubscriptionResource) setSubscription(ctx context.Context, contactID, topicID, subscription string) error {
 	_, err := r.client.SDK.Contacts.Topics.UpdateWithContext(ctx, &resend.UpdateContactTopicsRequest{
-		Id:     url.PathEscape(contactID),
+		Id:     contactID,
 		Topics: []resend.TopicSubscriptionUpdate{{Id: topicID, Subscription: subscription}},
 	})
 	return err
@@ -103,7 +102,7 @@ func (r *topicSubscriptionResource) setSubscription(ctx context.Context, contact
 // the contact's topic list has the topic.
 func (r *topicSubscriptionResource) subscription(ctx context.Context, contactID, topicID string) (string, bool, error) {
 	topics, err := tfx.ListAll(ctx, func(ctx context.Context, opts *resend.ListOptions) ([]resend.ContactTopic, bool, error) {
-		resp, err := r.client.SDK.Contacts.Topics.ListWithOptions(ctx, url.PathEscape(contactID), opts)
+		resp, err := r.client.SDK.Contacts.Topics.ListWithOptions(ctx, contactID, opts)
 		return resp.Data, resp.HasMore, err
 	}, func(t resend.ContactTopic) string { return t.Id })
 	if err != nil {
