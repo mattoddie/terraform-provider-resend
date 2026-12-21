@@ -151,4 +151,4 @@ Contributions are licensed under the [Mozilla Public License 2.0](LICENSE).
 
 ## Releasing
 
-For maintainers. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and merge that to `main`, then push a `vX.Y.Z` tag. `release.yml` runs GoReleaser, which builds, signs (with the `GPG_PRIVATE_KEY` and `PASSPHRASE` secrets) and publishes the GitHub release, and the Registry picks it up from there. Paste the version's changelog section into the release notes.
+For maintainers. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and merge that to `main`, then push a `vX.Y.Z` tag. `release.yml` checks the tagged commit is on `main`, then runs a checksum-pinned GoReleaser, which builds, signs (with the `GPG_PRIVATE_KEY` and, if the key has one, `PASSPHRASE` secrets of the `release` environment, which only `v*` tags can use) and publishes the GitHub release, and the Registry picks it up from there. To upgrade GoReleaser, change its version and SHA-256 together in `release.yml`. Paste the version's changelog section into the release notes.
