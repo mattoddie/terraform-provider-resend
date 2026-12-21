@@ -33,7 +33,7 @@ templates/, examples/       inputs to the generated documentation in docs/
 
 ## Rules every resource follows
 
-- **Names:** `resend_<noun>` for resources and data sources, `resend_<noun>_<verb>` for actions. Attributes use the API's JSON names.
+- **Names:** `resend_<noun>` for resources and data sources, `resend_<noun>_<verb>` for actions. Attributes use the API's JSON names, except `enabled` on `resend_webhook` and `resend_automation`: a boolean for the API's two-value `status` (`enabled` or `disabled`). An unknown status reads as `false`, with a warning.
 - **Import:** by ID, by natural key where there is one (a domain's name, a contact's email), and by resource identity. A 404 on read removes the resource from state.
 - **No adoption:** Create never takes over an existing object; it refuses and tells the user to import it, so `terraform destroy` cannot delete something Terraform did not create.
 - **Read back:** Create and Update build state from a GET after writing, because write responses are often partial. Once the object exists, state is saved even if a later step fails.

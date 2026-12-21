@@ -175,9 +175,18 @@ func (p *ResendProvider) Configure(ctx context.Context, req provider.ConfigureRe
 	if baseURL == "" {
 		baseURL = defaultBaseURL
 	}
-	if _, err := clients.ParseBaseURL(baseURL); err != nil {
+	u, err := clients.ParseBaseURL(baseURL)
+	if err != nil {
 		resp.Diagnostics.AddAttributeError(path.Root("base_url"), "Invalid base URL", "base_url "+err.Error()+".")
 		return
+	}
+	if clients.IsPlaintextRemote(u) {
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("base_url"),
+			"Unencrypted base URL",
+			fmt.Sprintf("base_url %q uses http for a host other than this machine, so the API key and every "+
+				"request are sent unencrypted. Use https unless this is a trusted local proxy or test server.", u.Redacted()),
+		)
 	}
 
 	rps := float64(defaultRequestsPerSecond)

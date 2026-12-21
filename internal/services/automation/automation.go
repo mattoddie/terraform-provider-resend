@@ -56,7 +56,7 @@ type automationModel struct {
 func (m *automationModel) setFromAPI(a resendx.Automation, diags *diag.Diagnostics) {
 	m.ID = types.StringValue(a.ID)
 	m.Name = types.StringValue(a.Name)
-	m.Enabled = types.BoolValue(a.Status == resend.AutomationStatusEnabled)
+	m.Enabled = enabledFromStatus(a, diags)
 	m.Steps = graphValue("steps", a.Steps, m.Steps, canonicalSteps, stepsEquivalent, diags)
 	m.Connections = graphValue("connections", a.Connections, m.Connections, canonicalConnections, connectionsEquivalent, diags)
 	m.CreatedAt = types.StringValue(a.CreatedAt)
@@ -365,4 +365,19 @@ func listAutomations(ctx context.Context, c *clients.Clients, statusFilter strin
 		resp, err := c.SDK.Automations.ListWithOptions(ctx, o)
 		return resp.Data, resp.HasMore, err
 	}, func(a resend.AutomationListItem) string { return a.Id })
+}
+
+// enabledFromStatus maps the status to enabled. An unknown status warns and
+// counts as not enabled, so a new API status does not break refresh.
+func enabledFromStatus(a resendx.Automation, diags *diag.Diagnostics) types.Bool {
+	switch a.Status {
+	case resend.AutomationStatusEnabled:
+		return types.BoolValue(true)
+	case resend.AutomationStatusDisabled:
+	default:
+		diags.AddWarning("Unexpected automation status",
+			fmt.Sprintf("Resend reports the status %q for automation %s, not %q or %q. The provider treats it as not enabled.",
+				a.Status, a.ID, resend.AutomationStatusEnabled, resend.AutomationStatusDisabled))
+	}
+	return types.BoolValue(false)
 }

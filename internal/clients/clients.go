@@ -4,6 +4,7 @@ package clients
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -53,6 +54,27 @@ func baseTransport() *http.Transport {
 	return t
 }
 
+// refuseRedirect stops every redirect. The Resend API never redirects, and
+// Go's default policy would resend the API key's Authorization header to the
+// same hostname over plain http or on another port, and to subdomains.
+func refuseRedirect(req *http.Request, _ []*http.Request) error {
+	return fmt.Errorf("the API answered with a redirect to %s, which the provider does not follow; check base_url", req.URL.Redacted())
+}
+
+// IsPlaintextRemote reports whether u sends requests, and so the API key,
+// unencrypted to a host other than this machine.
+func IsPlaintextRemote(u *url.URL) bool {
+	if u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
+}
+
 // Config holds the resolved settings New builds clients from.
 // MaxRetriesLimit is the largest max_retries the provider accepts.
 const MaxRetriesLimit = 100
@@ -86,11 +108,14 @@ func New(cfg Config) (*Clients, error) {
 	// No http.Client Timeout: rate limiting and retries can exceed any fixed
 	// limit. Each attempt is bounded by baseTransport's timeouts instead, and
 	// request contexts carry cancellation and deadlines.
-	httpClient := &http.Client{Transport: transport.New(baseTransport(), transport.Options{
-		RequestsPerSecond: cfg.RequestsPerSecond,
-		MaxRetries:        int(cfg.MaxRetries),
-		Logger:            cfg.Logger,
-	})}
+	httpClient := &http.Client{
+		Transport: transport.New(baseTransport(), transport.Options{
+			RequestsPerSecond: cfg.RequestsPerSecond,
+			MaxRetries:        int(cfg.MaxRetries),
+			Logger:            cfg.Logger,
+		}),
+		CheckRedirect: refuseRedirect,
+	}
 	sdk := resend.NewCustomClient(httpClient, cfg.APIKey)
 	sdk.BaseURL = u
 	sdk.UserAgent = cfg.UserAgent

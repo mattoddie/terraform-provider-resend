@@ -4,6 +4,35 @@ All notable changes to this provider are recorded here. The format follows [Keep
 
 ## Unreleased
 
+This release is intended to become 1.0.0. From 1.0 the provider follows semantic versioning strictly. Breaking changes, such as a removed or renamed attribute, a changed type, or a validator that rejects configuration that used to be accepted, come only in a new major version, with upgrade steps here.
+
+### Breaking changes
+
+- `resend_contact_segment` and `resend_contact_topic_subscription`: `contact_id` must be the contact's ID, such as `resend_contact.example.id`, not its email address. An email address worked on create, but importing the resource resolved it to the ID, which then differed from the configuration and planned a replacement. Replace the email with the contact's ID. Changing `contact_id` forces a replacement, so to keep the existing association instead, run `terraform state rm`, then `terraform import` it with `<contact_id>/<segment_id>` (or `<contact_id>/<topic_id>`).
+- `resend_broadcast`: destroying a broadcast that is scheduled or queued now fails, and the broadcast stays in state. Before, it was removed from state with a warning while it would still be sent. Cancel it with `resend_broadcast_cancel` first, which returns it to a draft, then destroy it. Or use `terraform state rm` to let it go out without Terraform managing it. Destroying a broadcast that has already been sent, or that has a status the provider does not know, still only removes it from state, with a warning.
+- `resend_broadcast` and `resend_template`: `reply_to` rejects `null` elements at `terraform validate`. Before, they failed at apply with a conversion error.
+
+### Provider
+
+- The provider no longer follows HTTP redirects. The Resend API never redirects. Go's default policy would have resent the API key to the same host over plain `http`, or to another port or a subdomain.
+- A `base_url` that uses `http` for a host other than this machine now gives a warning, because the API key would be sent unencrypted.
+
+### API keys
+
+- If an interrupted run stops the ephemeral `resend_api_key` from handing over the key it created, that key is still deleted. Before, the cancelled run could leave a full-access key active.
+
+### Contacts
+
+- `resend_contact_import`: a `csv_file` that is larger than 50 MB, or that is not a regular file, fails before it is read. Before, it was read into memory and Resend rejected the upload.
+
+### Events and automations
+
+- `resend_automation`: a status other than `enabled` or `disabled` now gives a warning and reads as `enabled = false`, as `resend_webhook` already did. Before, it silently read as `false`.
+
+### Suppressions
+
+- `resend_suppression` also looks up an existing suppression by the lower-cased address, so `Foo@Example.com` finds an existing `foo@example.com` and asks you to import it instead of taking it over.
+
 ### Dependencies
 
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix standard library and HTTP/2 vulnerabilities (GO-2026-7037, GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052).

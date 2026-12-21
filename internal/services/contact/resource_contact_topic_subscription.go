@@ -60,10 +60,11 @@ func (r *topicSubscriptionResource) Schema(_ context.Context, _ resource.SchemaR
 				PlanModifiers:       []planmodifier.String{tfx.UseNonNullStateForUnknownString()},
 			},
 			"contact_id": schema.StringAttribute{
-				MarkdownDescription: "The ID of the contact. **Changing it forces a new resource.**",
-				Required:            true,
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+				MarkdownDescription: "The ID of the contact, such as `resend_contact.example.id`; not its email " +
+					"address. **Changing it forces a new resource.**",
+				Required:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators:    contactIDValidators(),
 			},
 			"topic_id": schema.StringAttribute{
 				MarkdownDescription: "The ID of the topic. **Changing it forces a new resource.**",

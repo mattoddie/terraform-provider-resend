@@ -1,8 +1,10 @@
 package clients
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,5 +112,53 @@ func TestResponseHeaderTimeout(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("request took %v, want it bounded by the timeout", d)
+	}
+}
+
+// TestNew_RefusesRedirects checks a redirect is an error and the API key
+// never reaches the redirect target, even on the same host over plain http.
+func TestNew_RefusesRedirects(t *testing.T) {
+	var targetAuth string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	t.Cleanup(target.Close)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/api-keys", http.StatusFound)
+	}))
+	t.Cleanup(origin.Close)
+
+	c, err := New(Config{APIKey: "re_secret", BaseURL: origin.URL, RequestsPerSecond: 1000, UserAgent: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.SDK.ApiKeys.ListWithContext(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "redirect") {
+		t.Errorf("err = %v, want a redirect error", err)
+	}
+	if targetAuth != "" {
+		t.Errorf("the redirect target received Authorization %q", targetAuth)
+	}
+}
+
+func TestIsPlaintextRemote(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://api.resend.com/":    false,
+		"http://api.example.com/":    true,
+		"http://10.0.0.5:8080/":      true,
+		"http://localhost:8080/":     false,
+		"http://127.0.0.1:8080/":     false,
+		"http://[::1]:8080/":         false,
+		"https://proxy.example.com/": false,
+	} {
+		u, err := ParseBaseURL(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := IsPlaintextRemote(u); got != want {
+			t.Errorf("IsPlaintextRemote(%s) = %v, want %v", raw, got, want)
+		}
 	}
 }

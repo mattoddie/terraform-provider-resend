@@ -265,3 +265,35 @@ func TestAccContactSegment_refusesExisting(t *testing.T) {
 		},
 	})
 }
+
+// TestAccContactAssociations_emailAsContactID checks both association
+// resources reject an email address as contact_id at validate time: importing
+// would resolve it to the ID and plan a replacement.
+func TestAccContactAssociations_emailAsContactID(t *testing.T) {
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "resend_contact_segment" "test" {
+  contact_id = "someone@example.com"
+  segment_id = "00000000-0000-0000-0000-000000000000"
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`not its email address`),
+			},
+			{
+				Config: `
+resource "resend_contact_topic_subscription" "test" {
+  contact_id   = "someone@example.com"
+  topic_id     = "00000000-0000-0000-0000-000000000000"
+  subscription = "opt_in"
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`not its email address`),
+			},
+		},
+	})
+}

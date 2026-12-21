@@ -138,7 +138,8 @@ data "resend_contact" "imported" {
 }
 
 func TestAccContactImportAction_validation(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "missing.csv")
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.csv")
 	action := func(body string) string {
 		return triggerConfig("action.resend_contact_import.test") + `
 action "resend_contact_import" "test" {
@@ -168,6 +169,19 @@ action "resend_contact_import" "test" {
 			{
 				Config:      action(`    csv_file = "` + missing + `"`),
 				ExpectError: regexp.MustCompile(`Reading the CSV file`),
+			},
+		},
+	})
+	// A directory is refused before it is read. This is a separate case, as
+	// the trigger above already exists and would not run the action again.
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		TerraformVersionChecks:   acctest.ActionsAndListsChecks(),
+		Steps: []resource.TestStep{
+			{
+				Config:      action(`    csv_file = "` + dir + `"`),
+				ExpectError: regexp.MustCompile(`must be a regular file of at most 50 MB`),
 			},
 		},
 	})

@@ -34,6 +34,9 @@ var (
 	importTimeout      = 30 * time.Minute
 )
 
+// maxCSVBytes is Resend's limit on an imported CSV file, 50 MB.
+const maxCSVBytes = 50 * 1024 * 1024
+
 // NewContactImportAction returns the resend_contact_import action.
 func NewContactImportAction() action.Action { return &importAction{} }
 
@@ -147,6 +150,18 @@ func (a *importAction) Invoke(ctx context.Context, req action.InvokeRequest, res
 		params.File = []byte(config.CSV.ValueString())
 	} else {
 		file := config.CSVFile.ValueString()
+		// Check the size first, so a path to a large file of the wrong kind
+		// fails clearly instead of being read into memory and uploaded.
+		info, err := os.Stat(file)
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("csv_file"), "Reading the CSV file", err.Error())
+			return
+		}
+		if !info.Mode().IsRegular() || info.Size() > maxCSVBytes {
+			resp.Diagnostics.AddAttributeError(path.Root("csv_file"), "Reading the CSV file",
+				fmt.Sprintf("%s must be a regular file of at most 50 MB; it is %d bytes.", file, info.Size()))
+			return
+		}
 		data, err := os.ReadFile(file) //nolint:gosec // G304: csv_file is a path the practitioner chose to read
 		if err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("csv_file"), "Reading the CSV file", err.Error())
