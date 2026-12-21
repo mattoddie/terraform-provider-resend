@@ -2,9 +2,9 @@
 
 All notable changes to this provider are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.0 (2026-12-21)
 
-This release is intended to become 1.0.0. From 1.0 the provider follows semantic versioning strictly. Breaking changes, such as a removed or renamed attribute, a changed type, or a validator that rejects configuration that used to be accepted, come only in a new major version, with upgrade steps here.
+The first stable release. From 1.0 the provider follows semantic versioning strictly. Breaking changes, such as a removed or renamed attribute, a changed type, or a validator that rejects configuration that used to be accepted, come only in a new major version, with upgrade steps here.
 
 ### Breaking changes
 
