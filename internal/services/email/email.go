@@ -24,18 +24,17 @@ import (
 
 // emailFields are shared by resend_email_send and batch items.
 type emailFields struct {
-	From        types.String            `tfsdk:"from"`
-	To          []types.String          `tfsdk:"to"`
-	Subject     types.String            `tfsdk:"subject"`
-	Cc          []types.String          `tfsdk:"cc"`
-	Bcc         []types.String          `tfsdk:"bcc"`
-	ReplyTo     []types.String          `tfsdk:"reply_to"`
-	HTML        types.String            `tfsdk:"html"`
-	Text        types.String            `tfsdk:"text"`
-	Headers     map[string]types.String `tfsdk:"headers"`
-	Tags        []tagModel              `tfsdk:"tags"`
-	TopicID     types.String            `tfsdk:"topic_id"`
-	ScheduledAt types.String            `tfsdk:"scheduled_at"`
+	From    types.String            `tfsdk:"from"`
+	To      []types.String          `tfsdk:"to"`
+	Subject types.String            `tfsdk:"subject"`
+	Cc      []types.String          `tfsdk:"cc"`
+	Bcc     []types.String          `tfsdk:"bcc"`
+	ReplyTo []types.String          `tfsdk:"reply_to"`
+	HTML    types.String            `tfsdk:"html"`
+	Text    types.String            `tfsdk:"text"`
+	Headers map[string]types.String `tfsdk:"headers"`
+	Tags    []tagModel              `tfsdk:"tags"`
+	TopicID types.String            `tfsdk:"topic_id"`
 }
 
 type tagModel struct {
@@ -75,7 +74,6 @@ func (f emailFields) requestBody() map[string]any {
 	setString(body, "html", f.HTML)
 	setString(body, "text", f.Text)
 	setString(body, "topic_id", f.TopicID)
-	setString(body, "scheduled_at", f.ScheduledAt)
 	if len(f.Headers) > 0 {
 		h := make(map[string]any, len(f.Headers))
 		for k, v := range f.Headers {
@@ -97,6 +95,7 @@ func (f emailFields) requestBody() map[string]any {
 func sendRequest(ctx context.Context, m sendModel) (map[string]any, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	body := m.requestBody()
+	setString(body, "scheduled_at", m.ScheduledAt)
 	if m.Template != nil {
 		t := map[string]any{"id": m.Template.ID.ValueString()}
 		vars, err := tfx.DynamicObject(ctx, m.Template.Variables, "the template variables")

@@ -13,6 +13,9 @@ jobs:
     name: GoReleaser
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The release environment allows only v* tags, and holds the signing
+    # secrets, so no other workflow or ref can use them.
+    environment: release
     permissions:
       contents: write
       id-token: write
@@ -22,6 +25,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Release only reviewed code: the tagged commit must be on main.
+      - name: Check the tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -32,14 +38,25 @@ jobs:
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.PASSPHRASE }}
+      # GoReleaser runs with the signing key loaded, so install a pinned
+      # release and check it against its published SHA-256 rather than
+      # trusting whatever a download returns. Dependabot does not update
+      # this: to upgrade, change both values, taking the hash for
+      # goreleaser_Linux_x86_64.tar.gz from the release's checksums.txt.
+      - name: Install GoReleaser
+        env:
+          GORELEASER_VERSION: 2.20.3
+          GORELEASER_SHA256: a36d5d7d07a5e538e052cef2a9f93f1cd4af493cf5a3712b9177c1ebe360f0e7
+        run: |
+          dir="$RUNNER_TEMP/goreleaser"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/goreleaser.tar.gz" \
+            "https://github.com/goreleaser/goreleaser/releases/download/v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz"
+          echo "${GORELEASER_SHA256}  $dir/goreleaser.tar.gz" | sha256sum --check --strict
+          tar -xzf "$dir/goreleaser.tar.gz" -C "$dir" goreleaser
+          echo "$dir" >> "$GITHUB_PATH"
       - name: GoReleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          # Pinned for reproducible releases; Dependabot skips it, so bump by
-          # hand.
-          version: v2.20.3
-          args: release --clean
+        run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

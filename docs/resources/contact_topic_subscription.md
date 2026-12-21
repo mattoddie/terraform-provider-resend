@@ -35,7 +35,7 @@ resource "resend_contact_topic_subscription" "qa_product_news" {
 
 ### Required
 
-- `contact_id` (String) The ID of the contact. **Changing it forces a new resource.**
+- `contact_id` (String) The ID of the contact, such as `resend_contact.example.id`; not its email address. **Changing it forces a new resource.**
 - `subscription` (String) The contact's subscription to the topic: `opt_in` (subscribed) or `opt_out` (not subscribed). Updated in place.
 - `topic_id` (String) The ID of the topic. **Changing it forces a new resource.**
 

@@ -9,8 +9,10 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -289,4 +291,15 @@ func importPair(ctx context.Context, req resource.ImportStateRequest, resp *reso
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("contact_id"), cid)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(other), oid)...)
 	setPairIdentity(ctx, resp.Identity, other, cid, oid, &resp.Diagnostics)
+}
+
+// contactIDValidators require a contact ID, not an email address. The API
+// accepts either, but importing the association resolves an email to the ID,
+// which would then differ from the configuration and force a replacement.
+func contactIDValidators() []validator.String {
+	return []validator.String{
+		stringvalidator.LengthAtLeast(1),
+		stringvalidator.RegexMatches(regexp.MustCompile(`^[^@]*$`),
+			"must be the contact's ID, such as resend_contact.example.id, not its email address"),
+	}
 }

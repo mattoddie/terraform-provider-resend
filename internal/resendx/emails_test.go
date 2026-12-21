@@ -108,13 +108,3 @@ func TestGetMetrics_Query(t *testing.T) {
 		t.Errorf("empty query = %q, err = %v", req.URL.RawQuery, err)
 	}
 }
-
-func TestGetUsage_NullLimitStaysNull(t *testing.T) {
-	var req *http.Request
-	var sent string
-	c := recordingClient(t, `{"segments":{"used":1,"limit":null},"contacts":{"used":2,"limit":10}}`, &req, &sent)
-	u, err := c.GetUsage(context.Background())
-	if err != nil || u.Segments.Limit != nil || *u.Contacts.Limit != 10 {
-		t.Fatalf("usage = %+v, err = %v", u, err)
-	}
-}

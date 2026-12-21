@@ -2,12 +2,12 @@
 page_title: "resend_email_batch_send Action - resend"
 subcategory: "Email"
 description: |-
-  Sends up to 100 emails in one request. Every invocation sends real email, which cannot be recalled. Invoke it deliberately (terraform apply -invoke=action.resend_email_batch_send.<name>) or from an action_trigger on a specific event, never on every apply. All or nothing: if Resend rejects one email, none is sent. Emails with scheduled_at are scheduled rather than sent at once. No attachments; use resend_email_send for those. The same batch invoked again within 24 hours is sent once (see idempotency_key). Action arguments are part of the plan: sensitive() hides a value from output, but a plan saved with -out contains every argument.
+  Sends up to 100 emails in one request. Every invocation sends real email, which cannot be recalled. Invoke it deliberately (terraform apply -invoke=action.resend_email_batch_send.<name>) or from an action_trigger on a specific event, never on every apply. All or nothing: if Resend rejects one email, none is sent. No scheduling or attachments; use resend_email_send for those. The same batch invoked again within 24 hours is sent once (see idempotency_key). Action arguments are part of the plan: sensitive() hides a value from output, but a plan saved with -out contains every argument.
 ---
 
 # resend_email_batch_send (Action)
 
-Sends up to 100 emails in one request. **Every invocation sends real email**, which cannot be recalled. Invoke it deliberately (`terraform apply -invoke=action.resend_email_batch_send.<name>`) or from an `action_trigger` on a specific event, never on every apply. All or nothing: if Resend rejects one email, none is sent. Emails with `scheduled_at` are scheduled rather than sent at once. No attachments; use `resend_email_send` for those. The same batch invoked again within 24 hours is sent once (see `idempotency_key`). Action arguments are part of the plan: `sensitive()` hides a value from output, but a plan saved with `-out` contains every argument.
+Sends up to 100 emails in one request. **Every invocation sends real email**, which cannot be recalled. Invoke it deliberately (`terraform apply -invoke=action.resend_email_batch_send.<name>`) or from an `action_trigger` on a specific event, never on every apply. All or nothing: if Resend rejects one email, none is sent. No scheduling or attachments; use `resend_email_send` for those. The same batch invoked again within 24 hours is sent once (see `idempotency_key`). Action arguments are part of the plan: `sensitive()` hides a value from output, but a plan saved with `-out` contains every argument.
 
 ~> **This action sends real email**, every email in the batch, on every invocation. Run it by hand (`terraform apply -invoke`) or on a one-off event such as `after_create`, never on an event that fires every apply.
 
@@ -50,7 +50,7 @@ See the [sending email with actions guide](../guides/sending-email-with-actions#
 
 ### Required
 
-- `emails` (Attributes List) The emails to send, 1 to 100. Each takes the same arguments as `resend_email_send`, except `attachments` and `idempotency_key`. (see [below for nested schema](#nestedatt--emails))
+- `emails` (Attributes List) The emails to send, 1 to 100. Each takes the same arguments as `resend_email_send`, except `attachments`, `scheduled_at` and `idempotency_key`. (see [below for nested schema](#nestedatt--emails))
 
 ### Optional
 
@@ -71,7 +71,6 @@ Optional:
 - `headers` (Map of String) Custom headers by name, for example `{ "X-Entity-Ref-ID" = "123" }`.
 - `html` (String) The HTML body. Conflicts with `template`. If `text` is unset, Resend generates it from this.
 - `reply_to` (List of String) Addresses replies should go to.
-- `scheduled_at` (String) When to send, up to 30 days ahead: an RFC 3339 timestamp (`2026-12-25T09:00:00Z`) or natural language (`in 1 hour`), passed to Resend as is. Omit to send at once. Change or cancel with `resend_email_reschedule` or `resend_email_cancel` until sent.
 - `subject` (String) The subject. Required unless `template` is set, in which case it overrides the template's subject.
 - `tags` (Attributes List) Tags, passed on in webhook events. (see [below for nested schema](#nestedatt--emails--tags))
 - `template` (Attributes) A published template to send instead of `html` and `text`. One of `html`, `text` and `template` must be set. (see [below for nested schema](#nestedatt--emails--template))

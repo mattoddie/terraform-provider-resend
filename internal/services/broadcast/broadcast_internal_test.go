@@ -207,29 +207,42 @@ func TestBroadcastDelete(t *testing.T) {
 			t.Errorf("diagnostics = %v, want none", resp.Diagnostics)
 		}
 	})
-	for name, schedule := range map[string]string{"sent": "", "scheduled": "in 1 hour"} {
-		t.Run(name, func(t *testing.T) {
-			id := create()
-			if err := c.X.SendBroadcast(ctx, id, schedule); err != nil {
-				t.Fatal(err)
-			}
-			resp := deleteBroadcast(t, c, id)
-			if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 {
-				t.Fatalf("diagnostics = %v, want one warning", resp.Diagnostics)
-			}
-			w := resp.Diagnostics.Warnings()[0]
-			if !strings.Contains(w.Detail(), id) || !strings.Contains(w.Detail(), "deletes only drafts") {
-				t.Errorf("warning = %q: %q", w.Summary(), w.Detail())
-			}
-			willSend := strings.Contains(w.Detail(), "WILL STILL BE SENT") && strings.Contains(w.Detail(), "resend_broadcast_cancel")
-			if willSend != (schedule != "") {
-				t.Errorf("warning = %q: %q, want the will-still-be-sent text only for a scheduled broadcast", w.Summary(), w.Detail())
-			}
-			if b, err := c.X.GetBroadcast(ctx, id); err != nil || b.Status == statusDraft {
-				t.Errorf("broadcast = %+v, %v, want it kept", b, err)
-			}
-		})
-	}
+	t.Run("sent", func(t *testing.T) {
+		id := create()
+		if err := c.X.SendBroadcast(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		resp := deleteBroadcast(t, c, id)
+		if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 {
+			t.Fatalf("diagnostics = %v, want one warning", resp.Diagnostics)
+		}
+		w := resp.Diagnostics.Warnings()[0]
+		if !strings.Contains(w.Detail(), id) || !strings.Contains(w.Detail(), "deletes only drafts") || strings.Contains(w.Detail(), "WILL STILL BE SENT") {
+			t.Errorf("warning = %q: %q", w.Summary(), w.Detail())
+		}
+		if b, err := c.X.GetBroadcast(ctx, id); err != nil || b.Status == statusDraft {
+			t.Errorf("broadcast = %+v, %v, want it kept", b, err)
+		}
+	})
+	// A scheduled broadcast fails to destroy, so it stays in state rather
+	// than vanishing while it will still be sent.
+	t.Run("scheduled", func(t *testing.T) {
+		id := create()
+		if err := c.X.SendBroadcast(ctx, id, "in 1 hour"); err != nil {
+			t.Fatal(err)
+		}
+		resp := deleteBroadcast(t, c, id)
+		if !resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 0 {
+			t.Fatalf("diagnostics = %v, want one error", resp.Diagnostics)
+		}
+		e := resp.Diagnostics.Errors()[0]
+		if !strings.Contains(e.Detail(), id) || !strings.Contains(e.Detail(), "WILL STILL BE SENT") && !strings.Contains(e.Summary(), "WILL STILL BE SENT") || !strings.Contains(e.Detail(), "resend_broadcast_cancel") {
+			t.Errorf("error = %q: %q", e.Summary(), e.Detail())
+		}
+		if b, err := c.X.GetBroadcast(ctx, id); err != nil || b.Status == statusDraft {
+			t.Errorf("broadcast = %+v, %v, want it kept", b, err)
+		}
+	})
 	t.Run("draft that fails to delete", func(t *testing.T) {
 		id := create()
 		s.FailNext(http.MethodDelete, "/broadcasts/", http.StatusUnprocessableEntity, nil,
@@ -239,6 +252,14 @@ func TestBroadcastDelete(t *testing.T) {
 			t.Errorf("diagnostics = %v, want one error", resp.Diagnostics)
 		}
 	})
+}
+
+func TestKnownStatus(t *testing.T) {
+	for status, want := range map[string]bool{"queued": true, "scheduled": true, "sending": true, "sent": true, "failed": false, "": false} {
+		if got := knownStatus(status); got != want {
+			t.Errorf("knownStatus(%q) = %v, want %v", status, got, want)
+		}
+	}
 }
 
 func TestStillPending(t *testing.T) {

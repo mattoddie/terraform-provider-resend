@@ -43,7 +43,8 @@ Resend allows changes only while `status` is `draft`. Once a broadcast is sent o
 
 - the new `status` appears on refresh, and an unchanged configuration plans nothing;
 - planning a change fails with `Broadcast <id> has status <status>; only drafts can be changed.` To send similar content, copy it with the [`resend_broadcast_duplicate` action](../actions/broadcast_duplicate) and import the copy, or create a new `resend_broadcast`;
-- destroying it only removes it from state, with a warning, as Resend deletes drafts only; remove it in the dashboard.
+- destroying a sent broadcast, or one with a status the provider does not know, only removes it from state, with a warning, as Resend deletes drafts only; remove it in the dashboard;
+- destroying a broadcast that is scheduled or queued fails with `Broadcast is scheduled and WILL STILL BE SENT`, and it stays in state, so a destroy cannot appear to succeed while the email still goes out. Cancel it first, which returns it to a draft, then destroy it; or `terraform state rm` it to let it go out unmanaged.
 
 The [`resend_broadcast_cancel` action](../actions/broadcast_cancel) cancels a scheduled broadcast; Resend then returns it to a draft, so check its `status` afterwards.
 

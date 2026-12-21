@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -40,7 +40,7 @@ type runsDataSource struct {
 
 type runsDataSourceModel struct {
 	AutomationID types.String `tfsdk:"automation_id"`
-	Status       types.List   `tfsdk:"status"`
+	Status       types.Set    `tfsdk:"status"`
 	Runs         types.List   `tfsdk:"runs"`
 }
 
@@ -74,14 +74,14 @@ func (d *runsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Required:            true,
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
-			"status": schema.ListAttribute{
+			"status": schema.SetAttribute{
 				MarkdownDescription: "Only list runs with one of these statuses: `running`, `completed`, " +
 					"`failed` or `cancelled`. Omit to list all.",
 				ElementType: types.StringType,
 				Optional:    true,
-				Validators: []validator.List{
-					listvalidator.SizeAtLeast(1),
-					listvalidator.ValueStringsAre(stringvalidator.OneOf(runStatuses...)),
+				Validators: []validator.Set{
+					setvalidator.SizeAtLeast(1),
+					setvalidator.ValueStringsAre(stringvalidator.OneOf(runStatuses...)),
 				},
 			},
 			"runs": schema.ListNestedAttribute{

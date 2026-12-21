@@ -168,7 +168,7 @@ func (r *templateResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				MarkdownDescription: "The default reply-to addresses. Updated in place." + clearing,
 				ElementType:         types.StringType,
 				Optional:            true,
-				Validators:          []validator.List{listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
+				Validators:          []validator.List{listvalidator.NoNullValues(), listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
 			},
 			"html": schema.StringAttribute{
 				MarkdownDescription: "The HTML body. Every variable used in it (`{{{NAME}}}`) must be declared in " +

@@ -33,7 +33,7 @@ templates/, examples/       inputs to the generated documentation in docs/
 
 ## Rules every resource follows
 
-- **Names:** `resend_<noun>` for resources and data sources, `resend_<noun>_<verb>` for actions. Attributes use the API's JSON names.
+- **Names:** `resend_<noun>` for resources and data sources, `resend_<noun>_<verb>` for actions. Attributes use the API's JSON names, except `enabled` on `resend_webhook` and `resend_automation`: a boolean for the API's two-value `status` (`enabled` or `disabled`). An unknown status reads as `false`, with a warning.
 - **Import:** by ID, by natural key where there is one (a domain's name, a contact's email), and by resource identity. A 404 on read removes the resource from state.
 - **No adoption:** Create never takes over an existing object; it refuses and tells the user to import it, so `terraform destroy` cannot delete something Terraform did not create.
 - **Read back:** Create and Update build state from a GET after writing, because write responses are often partial. Once the object exists, state is saved even if a later step fails.
@@ -151,4 +151,4 @@ Contributions are licensed under the [Mozilla Public License 2.0](LICENSE).
 
 ## Releasing
 
-For maintainers. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and merge that to `main`, then push a `vX.Y.Z` tag. `release.yml` runs GoReleaser, which builds, signs (with the `GPG_PRIVATE_KEY` and `PASSPHRASE` secrets) and publishes the GitHub release, and the Registry picks it up from there. Paste the version's changelog section into the release notes.
+For maintainers. In `CHANGELOG.md`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and merge that to `main`, then push a `vX.Y.Z` tag. `release.yml` checks the tagged commit is on `main`, then runs a checksum-pinned GoReleaser, which builds, signs (with the `GPG_PRIVATE_KEY` and, if the key has one, `PASSPHRASE` secrets of the `release` environment, which only `v*` tags can use) and publishes the GitHub release, and the Registry picks it up from there. To upgrade GoReleaser, change its version and SHA-256 together in `release.yml`. Paste the version's changelog section into the release notes.

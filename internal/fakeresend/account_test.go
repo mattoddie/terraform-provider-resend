@@ -5,17 +5,9 @@ import (
 	"testing"
 )
 
-func TestAccount_UsageLogsAndGrants(t *testing.T) {
+func TestAccount_LogsAndGrants(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
-
-	if _, u := do(t, s, http.MethodGet, "usage", nil, ""); u["rate_limit"] == nil {
-		t.Errorf("default usage = %v", u)
-	}
-	s.Seed(UsageCollection, map[string]any{"contacts": map[string]any{"used": 9, "limit": 10}})
-	if _, u := do(t, s, http.MethodGet, "usage", nil, ""); u["contacts"].(map[string]any)["used"] != float64(9) || u["id"] != nil {
-		t.Errorf("seeded usage = %v", u)
-	}
 
 	id := s.Seed(LogsCollection, map[string]any{"endpoint": "/emails", "request_body": map[string]any{"a": 1}})
 	_, list := do(t, s, http.MethodGet, "logs", nil, "")

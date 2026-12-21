@@ -10,7 +10,7 @@ The provider has one maintainer, so there is no fixed response time, but reports
 
 ## Supported versions
 
-Only the latest release gets fixes.
+Security fixes go into a new release of the current major version. Upgrading to it needs no configuration changes, because of the compatibility promise in the README.
 
 ## Scope
 

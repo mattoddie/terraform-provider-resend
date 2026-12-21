@@ -226,6 +226,21 @@ func TestConfigure_BaseURLAndUserAgent(t *testing.T) {
 	}
 }
 
+// TestConfigure_PlaintextBaseURLWarning checks plain http warns for a remote
+// host, but not for this machine, which test servers and local proxies use.
+func TestConfigure_PlaintextBaseURLWarning(t *testing.T) {
+	for url, want := range map[string]int{
+		"http://api.example.com/": 1,
+		"http://localhost:1234/":  0,
+		"https://api.resend.com/": 0,
+	} {
+		resp := configure(t, map[string]any{"api_key": "re_x", "base_url": url})
+		if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != want {
+			t.Errorf("%s: diagnostics = %v, want %d warning(s)", url, resp.Diagnostics, want)
+		}
+	}
+}
+
 func TestValidateConfig_KeyPrefixWarning(t *testing.T) {
 	diags := validate(t, map[string]any{"api_key": "abc"})
 	if count(diags, tfprotov6.DiagnosticSeverityError) != 0 {

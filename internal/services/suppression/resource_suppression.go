@@ -108,7 +108,7 @@ func (r *suppressionResource) Create(ctx context.Context, req resource.CreateReq
 	// Adding is an upsert, so refuse an existing suppression rather than
 	// silently adopt (and later delete) it; only import adopts.
 	email := plan.Email.ValueString()
-	switch existing, err := r.client.SDK.Suppressions.GetWithContext(ctx, email); {
+	switch existing, err := r.findExisting(ctx, email); {
 	case err == nil:
 		resp.Diagnostics.AddAttributeError(path.Root("email"), "Address is already suppressed",
 			fmt.Sprintf("%s is already suppressed (origin %s, id %s). To manage it with Terraform, import it: "+
@@ -207,4 +207,15 @@ func (r *suppressionResource) ImportState(ctx context.Context, req resource.Impo
 		s, err := r.client.SDK.Suppressions.GetWithContext(ctx, idOrEmail)
 		return s.Id, err
 	})
+}
+
+// findExisting looks up a suppression of email as written and, when that
+// differs, lower-cased, so an existing suppression is found however Resend
+// stores the case of the address.
+func (r *suppressionResource) findExisting(ctx context.Context, email string) (resend.Suppression, error) {
+	s, err := r.client.SDK.Suppressions.GetWithContext(ctx, email)
+	if lower := strings.ToLower(strings.TrimSpace(email)); resendx.IsNotFound(err) && lower != email {
+		s, err = r.client.SDK.Suppressions.GetWithContext(ctx, lower)
+	}
+	return s, err
 }

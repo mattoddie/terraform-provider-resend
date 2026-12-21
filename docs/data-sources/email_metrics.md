@@ -32,13 +32,13 @@ output "november_sent" {
 
 ### Optional
 
-- `broadcast_id` (List of String) Only count emails of these broadcast IDs, up to 100.
-- `dimensions` (List of String) What to group `data` by, from `period`, `domain`, `email`, `broadcast`. Without dimensions `data` is empty and only `totals` is set.
-- `domain_id` (List of String) Only count emails of these sending domain IDs, up to 100.
-- `email_id` (List of String) Only count emails of these email IDs, up to 100.
+- `broadcast_id` (Set of String) Only count emails of these broadcast IDs, up to 100.
+- `dimensions` (Set of String) What to group `data` by, from `period`, `domain`, `email`, `broadcast`. Without dimensions `data` is empty and only `totals` is set.
+- `domain_id` (Set of String) Only count emails of these sending domain IDs, up to 100.
+- `email_id` (Set of String) Only count emails of these email IDs, up to 100.
 - `end_date` (String) End of the range, an ISO 8601 date or timestamp. The API defaults to now; when unset, holds the end the API used.
 - `granularity` (String) The size of each period for the `period` dimension: one of `hourly`, `daily`, `weekly`, `monthly`. The API defaults to `daily`; when unset, holds the granularity used.
-- `metrics` (List of String) The metrics to compute, from `received`, `delivered`, `complained`, `suppressed`, `bounced`, `bounced_transient`, `bounced_permanent`, `bounced_undetermined`, `opened`, `clicked`, `unsubscribed`, `delivery_delayed`, `failed`, `sent`, `unique_opened`, `unique_clicked`, `delivery_rate`, `open_rate`, `click_rate`, `bounce_rate`, `complaint_rate`, `unsubscribe_rate`. The API defaults to all; when unset, holds the metrics computed.
+- `metrics` (Set of String) The metrics to compute, from `received`, `delivered`, `complained`, `suppressed`, `bounced`, `bounced_transient`, `bounced_permanent`, `bounced_undetermined`, `opened`, `clicked`, `unsubscribed`, `delivery_delayed`, `failed`, `sent`, `unique_opened`, `unique_clicked`, `delivery_rate`, `open_rate`, `click_rate`, `bounce_rate`, `complaint_rate`, `unsubscribe_rate`. The API defaults to all; when unset, holds the metrics computed.
 - `start_date` (String) Start of the range, an ISO 8601 date or timestamp. The API defaults to 6 days before `end_date`; when unset, holds the start the API used.
 - `timezone` (String) IANA time zone for dates and periods, for example `Europe/London`. The API defaults to `UTC`.
 

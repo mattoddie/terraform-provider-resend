@@ -27,7 +27,7 @@ Every type has a page in the [Registry documentation](https://registry.terraform
 | Suppressions | `resend_suppression` | batch add, batch remove |
 | Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | |
 | Email | | send, batch send, reschedule, cancel |
-| Account | data sources for usage, metrics, logs and OAuth grants | revoke OAuth grant |
+| Account | data sources for metrics, logs and OAuth grants | revoke OAuth grant |
 
 Audiences are not modelled: Resend has replaced them with segments. `resend_contact` is for small, curated sets such as your team; load mailing lists with the contact import action.
 
@@ -39,7 +39,8 @@ Create a full-access API key in the [Resend dashboard](https://resend.com/api-ke
 terraform {
   required_providers {
     resend = {
-      source = "mattoddie/resend"
+      source  = "mattoddie/resend"
+      version = "~> 1.0"
     }
   }
 }
@@ -76,7 +77,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing (against the fake o
 
 ## Versioning
 
-Releases follow [semantic versioning](https://semver.org); until 1.0 they are `0.x` and attributes may still change. Breaking changes are listed in [CHANGELOG.md](CHANGELOG.md) with upgrade steps, and the provider upgrades state itself or the changelog shows how to move resources, so an upgrade does not recreate objects in Resend.
+Releases follow [semantic versioning](https://semver.org), so pin a major version: `version = "~> 1.0"`.
+
+Within a major version, an upgrade never does any of these:
+- removes or renames a resource, attribute or argument;
+- changes an attribute's type;
+- turns a setting that used to update in place into one that forces replacement;
+- starts rejecting configuration that used to work.
+
+Breaking changes come only in a new major version, with upgrade steps in [CHANGELOG.md](CHANGELOG.md). An attribute is deprecated, with a warning naming its replacement, in at least one minor release before a major version removes it. Upgrades never recreate objects in Resend: the provider upgrades state itself, or the changelog shows how to move resources.
+
+A change in the Resend API can still change what the provider reads, for example a new DNS record kind in `resend_domain.records`. Such changes are listed in the changelog.
 
 ## Licence
 

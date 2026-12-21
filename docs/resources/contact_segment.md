@@ -31,7 +31,7 @@ resource "resend_contact_segment" "qa_beta" {
 
 ### Required
 
-- `contact_id` (String) The ID of the contact. **Changing it forces a new resource.**
+- `contact_id` (String) The ID of the contact, such as `resend_contact.example.id`; not its email address. **Changing it forces a new resource.**
 - `segment_id` (String) The ID of the segment. **Changing it forces a new resource.**
 
 ### Read-Only

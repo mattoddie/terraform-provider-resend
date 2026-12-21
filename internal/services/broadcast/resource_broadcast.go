@@ -85,7 +85,7 @@ func (r *broadcastResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				MarkdownDescription: "The reply-to addresses." + draftOnly + clearing,
 				ElementType:         types.StringType,
 				Optional:            true,
-				Validators:          []validator.List{listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
+				Validators:          []validator.List{listvalidator.NoNullValues(), listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
 			},
 			"preview_text": schema.StringAttribute{
 				MarkdownDescription: "The preview text shown in the inbox, usually next to or below the " +
@@ -315,12 +315,23 @@ func (r *broadcastResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 	// Find out why: a broadcast that is not a draft cannot be deleted.
 	if b, getErr := r.client.X.GetBroadcast(ctx, id); getErr == nil && b.Status != statusDraft {
-		if stillPending(b) {
-			resp.Diagnostics.AddWarning("Broadcast left in Resend, and it WILL STILL BE SENT",
-				fmt.Sprintf("Broadcast %s has status %s and is scheduled to be sent. Resend deletes only drafts, so it was "+
-					"removed from Terraform state but still exists in Resend, and it WILL STILL BE SENT at its scheduled "+
-					"time. To stop it, cancel it first with the resend_broadcast_cancel action (or in the Resend "+
-					"dashboard), then delete it there.", id, b.Status))
+		if knownStatus(b.Status) && stillPending(b) {
+			// An error keeps it in state, so a destroy that leaves an email
+			// going out cannot look successful.
+			resp.Diagnostics.AddError("Broadcast is scheduled and WILL STILL BE SENT",
+				fmt.Sprintf("Broadcast %s has status %s and is scheduled to be sent. Resend deletes only drafts, so it "+
+					"cannot be destroyed and stays in Terraform state. To stop it, cancel it with the "+
+					"resend_broadcast_cancel action (or in the Resend dashboard), which returns it to a draft, then "+
+					"destroy it again. To let it go out and stop managing it, use terraform state rm.", id, b.Status))
+			return
+		}
+		if !knownStatus(b.Status) {
+			// An unknown status might never change, so refusing would block
+			// the destroy for good: warn as before instead.
+			resp.Diagnostics.AddWarning("Broadcast left in Resend, and it may still be sent",
+				fmt.Sprintf("Broadcast %s has status %s, which the provider does not know, and Resend deletes only "+
+					"drafts, so it was removed from Terraform state but still exists in Resend. Check it in the Resend "+
+					"dashboard and cancel or delete it there if needed.", id, b.Status))
 			return
 		}
 		resp.Diagnostics.AddWarning("Broadcast left in Resend",
@@ -329,6 +340,16 @@ func (r *broadcastResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 	tfx.AddError(&resp.Diagnostics, "Deleting broadcast", err)
+}
+
+// knownStatus reports whether status is one the provider understands for a
+// broadcast that is not a draft.
+func knownStatus(status string) bool {
+	switch status {
+	case "queued", "scheduled", "sending", "sent":
+		return true
+	}
+	return false
 }
 
 // stillPending reports whether a broadcast that is not a draft has not been

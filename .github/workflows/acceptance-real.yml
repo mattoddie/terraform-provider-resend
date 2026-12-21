@@ -2,7 +2,7 @@ name: Acceptance (real API)
 
 # Runs the acceptance tests against the real Resend API, then the sweepers.
 # Manual only; needs the RESEND_API_KEY (full access, test team) and
-# RESEND_TEST_DOMAIN repository secrets.
+# RESEND_TEST_DOMAIN secrets of the acceptance-real environment.
 on:
   workflow_dispatch:
 
@@ -23,6 +23,9 @@ jobs:
     name: Acceptance (real API)
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # The acceptance-real environment holds RESEND_API_KEY and
+    # RESEND_TEST_DOMAIN, so only this job can read them.
+    environment: acceptance-real
     permissions:
       contents: read
     # Secrets go only to the steps that need them.

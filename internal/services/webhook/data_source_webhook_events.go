@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -79,15 +79,15 @@ func (d *webhookEventsDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Required:            true,
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
-			"status": schema.ListAttribute{
+			"status": schema.SetAttribute{
 				MarkdownDescription: "Only list events with one of these statuses: `pending`, `attempting`, " +
 					"`success` or `failed`. Omit to list all. The API cannot filter, so the provider filters the " +
 					"events it read (see `limit`).",
 				ElementType: types.StringType,
 				Optional:    true,
-				Validators: []validator.List{
-					listvalidator.SizeAtLeast(1),
-					listvalidator.ValueStringsAre(stringvalidator.OneOf(eventStatuses...)),
+				Validators: []validator.Set{
+					setvalidator.SizeAtLeast(1),
+					setvalidator.ValueStringsAre(stringvalidator.OneOf(eventStatuses...)),
 				},
 			},
 			"limit": schema.Int64Attribute{

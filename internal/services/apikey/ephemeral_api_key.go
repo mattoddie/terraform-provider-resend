@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
@@ -136,6 +137,9 @@ func (e *apiKeyEphemeral) Open(ctx context.Context, req ephemeral.OpenRequest, r
 	resp.Diagnostics.Append(diags...)
 }
 
+// cleanupTimeout bounds the deletion of a key that could not be handed over.
+const cleanupTimeout = 30 * time.Second
+
 // createWithHandover creates a key and passes it to handover, which stores it
 // where Close will find it. Terraform does not call Close when Open fails, so
 // when handover reports an error the key is deleted here.
@@ -149,7 +153,11 @@ func createWithHandover(ctx context.Context, sdk *resend.Client, params *resend.
 	}
 	diags.Append(handover(created)...)
 	if diags.HasError() {
-		if _, err := sdk.ApiKeys.RemoveWithContext(ctx, url.PathEscape(created.Id)); err != nil && !resendx.IsNotFound(err) {
+		// Delete even if the run was interrupted, which cancels ctx: otherwise a
+		// full-access key nobody holds would stay active.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+		defer cancel()
+		if _, err := sdk.ApiKeys.RemoveWithContext(cleanupCtx, url.PathEscape(created.Id)); err != nil && !resendx.IsNotFound(err) {
 			tfx.AddError(&diags, "Deleting the API key that could not be opened", err)
 		}
 	}
