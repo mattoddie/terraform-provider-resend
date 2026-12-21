@@ -35,7 +35,7 @@ check "welcome_automation_healthy" {
 
 ### Optional
 
-- `status` (List of String) Only list runs with one of these statuses: `running`, `completed`, `failed` or `cancelled`. Omit to list all.
+- `status` (Set of String) Only list runs with one of these statuses: `running`, `completed`, `failed` or `cancelled`. Omit to list all.
 
 ### Read-Only
 

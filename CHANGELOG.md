@@ -11,6 +11,14 @@ This release is intended to become 1.0.0. From 1.0 the provider follows semantic
 - `resend_contact_segment` and `resend_contact_topic_subscription`: `contact_id` must be the contact's ID, such as `resend_contact.example.id`, not its email address. An email address worked on create, but importing the resource resolved it to the ID, which then differed from the configuration and planned a replacement. Replace the email with the contact's ID. Changing `contact_id` forces a replacement, so to keep the existing association instead, run `terraform state rm`, then `terraform import` it with `<contact_id>/<segment_id>` (or `<contact_id>/<topic_id>`).
 - `resend_broadcast`: destroying a broadcast that is scheduled or queued now fails, and the broadcast stays in state. Before, it was removed from state with a warning while it would still be sent. Cancel it with `resend_broadcast_cancel` first, which returns it to a draft, then destroy it. Or use `terraform state rm` to let it go out without Terraform managing it. Destroying a broadcast that has already been sent, or that has a status the provider does not know, still only removes it from state, with a warning.
 - `resend_broadcast` and `resend_template`: `reply_to` rejects `null` elements at `terraform validate`. Before, they failed at apply with a conversion error.
+- `resend_email_batch_send`: `emails[].scheduled_at` is removed. Resend's batch endpoint does not document scheduling, so it is left out of 1.0 and may come back once supported. To schedule an email, use `resend_email_send` with `scheduled_at`.
+- The `resend_usage` data source is removed. It read `GET /usage`, which Resend has announced but not documented in its API reference, so its response could change without notice. It may come back once the endpoint is documented. Remove `data "resend_usage"` blocks and any references to them.
+- These filters are now sets, because their order never mattered:
+  - `resend_email_metrics`: `metrics`, `dimensions`, `domain_id`, `email_id` and `broadcast_id`;
+  - `resend_automation_runs.status` and `resend_webhook_events.status`;
+  - `resend_contact_import.segment_ids`.
+
+  Lists written in configuration still work. Indexing one (`data.resend_email_metrics.x.metrics[0]`) no longer does; use `tolist()` or a `for` expression.
 
 ### Provider
 

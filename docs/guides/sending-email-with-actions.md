@@ -91,7 +91,7 @@ action "resend_email_send" "daily_digest" {
 
 ## Scheduling
 
-`scheduled_at` sends later, up to 30 days ahead, as a timestamp (`2026-12-25T09:00:00Z`) or natural language (`in 1 hour`). The action reports `Scheduled <id> for <time>`; pass that ID (also in the dashboard) to `resend_email_reschedule` or `resend_email_cancel` before it is sent. In a batch, each email takes its own `scheduled_at`, and the action reports how many were scheduled.
+`scheduled_at` sends later, up to 30 days ahead, as a timestamp (`2026-12-25T09:00:00Z`) or natural language (`in 1 hour`). The action reports `Scheduled <id> for <time>`; pass that ID (also in the dashboard) to `resend_email_reschedule` or `resend_email_cancel` before it is sent. Batches cannot be scheduled: Resend's batch endpoint does not document it, so use `resend_email_send` for each email you want to send later.
 
 ## Templates and attachments
 

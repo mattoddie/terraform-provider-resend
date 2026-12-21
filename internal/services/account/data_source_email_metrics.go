@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -94,15 +94,15 @@ func (d *metricsDataSource) Metadata(_ context.Context, req datasource.MetadataR
 }
 
 func (d *metricsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	ids := func(what string) schema.ListAttribute {
-		return schema.ListAttribute{
+	ids := func(what string) schema.SetAttribute {
+		return schema.SetAttribute{
 			MarkdownDescription: fmt.Sprintf("Only count emails of these %s IDs, up to %d.", what, maxFilterIDs),
 			ElementType:         types.StringType,
 			Optional:            true,
-			Validators: []validator.List{
-				listvalidator.SizeBetween(1, maxFilterIDs),
-				listvalidator.NoNullValues(),
-				listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+			Validators: []validator.Set{
+				setvalidator.SizeBetween(1, maxFilterIDs),
+				setvalidator.NoNullValues(),
+				setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
 			},
 		}
 	}
@@ -138,21 +138,21 @@ func (d *metricsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Computed:   true,
 				Validators: []validator.String{stringvalidator.OneOf(granularities...)},
 			},
-			"metrics": schema.ListAttribute{
+			"metrics": schema.SetAttribute{
 				MarkdownDescription: "The metrics to compute, from " + quoted(metricNames) + ". The API defaults to " +
 					"all; when unset, holds the metrics computed.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Validators:  []validator.List{listvalidator.SizeAtLeast(1), listvalidator.ValueStringsAre(stringvalidator.OneOf(metricNames...))},
+				Validators:  []validator.Set{setvalidator.SizeAtLeast(1), setvalidator.ValueStringsAre(stringvalidator.OneOf(metricNames...))},
 			},
-			"dimensions": schema.ListAttribute{
+			"dimensions": schema.SetAttribute{
 				MarkdownDescription: "What to group `data` by, from " + quoted(dimensionNames) + ". Without " +
 					"dimensions `data` is empty and only `totals` is set.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Validators:  []validator.List{listvalidator.ValueStringsAre(stringvalidator.OneOf(dimensionNames...))},
+				Validators:  []validator.Set{setvalidator.ValueStringsAre(stringvalidator.OneOf(dimensionNames...))},
 			},
 			"domain_id":    ids("sending domain"),
 			"email_id":     ids("email"),
@@ -201,7 +201,7 @@ func (v emailBroadcastConflict) MarkdownDescription(ctx context.Context) string 
 }
 
 func (emailBroadcastConflict) ValidateDataSource(ctx context.Context, req datasource.ValidateConfigRequest, resp *datasource.ValidateConfigResponse) {
-	var dims, emailIDs, broadcastIDs types.List
+	var dims, emailIDs, broadcastIDs types.Set
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("dimensions"), &dims)...)
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("email_id"), &emailIDs)...)
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("broadcast_id"), &broadcastIDs)...)

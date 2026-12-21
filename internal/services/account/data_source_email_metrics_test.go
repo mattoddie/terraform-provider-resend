@@ -19,7 +19,7 @@ func TestAccEmailMetricsDataSource_basic(t *testing.T) {
 		statecheck.ExpectKnownValue(totals, tfjsonpath.New("start_date"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue(totals, tfjsonpath.New("totals"), knownvalue.NotNull()),
 		statecheck.ExpectKnownValue(totals, tfjsonpath.New("data"), knownvalue.ListExact(nil)),
-		statecheck.ExpectKnownValue(grouped, tfjsonpath.New("metrics"), knownvalue.ListExact([]knownvalue.Check{str("sent"), str("delivery_rate")})),
+		statecheck.ExpectKnownValue(grouped, tfjsonpath.New("metrics"), knownvalue.SetExact([]knownvalue.Check{str("sent"), str("delivery_rate")})),
 		statecheck.ExpectKnownValue(grouped, tfjsonpath.New("totals"), knownvalue.MapSizeExact(2)),
 		statecheck.ExpectKnownValue(grouped, tfjsonpath.New("granularity"), str("weekly")),
 		// Configured dates stay as written even when the API echoes them as
@@ -29,7 +29,7 @@ func TestAccEmailMetricsDataSource_basic(t *testing.T) {
 	}
 	if acctest.UsingFake() {
 		checks = append(checks,
-			statecheck.ExpectKnownValue(totals, tfjsonpath.New("metrics"), knownvalue.ListSizeExact(22)),
+			statecheck.ExpectKnownValue(totals, tfjsonpath.New("metrics"), knownvalue.SetSizeExact(22)),
 			statecheck.ExpectKnownValue(grouped, tfjsonpath.New("data"), knownvalue.ListExact([]knownvalue.Check{
 				knownvalue.ObjectExact(map[string]knownvalue.Check{
 					"period": str("2026-11-30"), "domain_id": knownvalue.Null(), "domain_name": knownvalue.Null(),
@@ -42,7 +42,7 @@ func TestAccEmailMetricsDataSource_basic(t *testing.T) {
 			acctest.CheckFunc(func() error {
 				for _, r := range acctest.Fake().Requests() {
 					if r.Path == "/emails/metrics" && r.Query.Get("dimensions") == "period" {
-						if got := r.Query.Encode(); got != "dimensions=period&end_date=2026-12-04&granularity=weekly&metrics=sent%2Cdelivery_rate&start_date=2026-11-01&timezone=Europe%2FLondon" {
+						if got := r.Query.Encode(); got != "dimensions=period&end_date=2026-12-04&granularity=weekly&metrics=delivery_rate%2Csent&start_date=2026-11-01&timezone=Europe%2FLondon" {
 							return fmt.Errorf("query = %s", got)
 						}
 						return nil

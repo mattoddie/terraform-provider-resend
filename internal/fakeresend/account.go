@@ -6,10 +6,6 @@ import (
 	"time"
 )
 
-// UsageCollection holds the usage GET /usage returns: its first object, or
-// defaultUsage when it is empty.
-const UsageCollection = "usage"
-
 // LogsCollection holds API request log entries, seeded with Seed.
 const LogsCollection = "logs"
 
@@ -24,27 +20,8 @@ var allMetrics = []string{
 	"complaint_rate", "unsubscribe_rate",
 }
 
-// defaultUsage is a free plan's usage with nothing used.
-func defaultUsage() map[string]any {
-	period := func(limit int) map[string]any {
-		return map[string]any{"used": 0, "limit": limit, "sent": 0, "received": 0, "resets_at": "2027-01-01T00:00:00Z"}
-	}
-	return map[string]any{
-		"object":          "usage",
-		"emails":          map[string]any{"daily": period(100), "monthly": period(3000)},
-		"contacts":        map[string]any{"used": 0, "limit": 1000},
-		"segments":        map[string]any{"used": 0, "limit": 3},
-		"broadcasts":      map[string]any{"used": 0, "limit": nil},
-		"ai_credits":      map[string]any{"used": 0, "limit": 50, "next_increase_at": nil},
-		"automation_runs": map[string]any{"used": 0, "limit": 1000, "resets_at": "2027-01-01T00:00:00Z"},
-		"domains":         map[string]any{"used": 0, "limit": 1},
-		"rate_limit":      map[string]any{"limit": 2, "duration": "1s"},
-	}
-}
-
 // registerAccount serves the account-level endpoints:
 //
-//   - GET /usage returns the seeded usage or defaultUsage;
 //   - GET /emails/metrics echoes its query with the API's defaults (dates as
 //     timestamps). Totals are 0 except sent (emails in the fake); the period
 //     dimension gives one row for start_date, no dimensions no data;
@@ -52,15 +29,6 @@ func defaultUsage() map[string]any {
 //   - GET /oauth/grants lists grants; DELETE /oauth/grants/{id} revokes one,
 //     setting revoked_at and revoked_reason.
 func registerAccount(s *Server) {
-	s.Handle(http.MethodGet, "/usage", func(w http.ResponseWriter, r *http.Request, s *Server) {
-		u := defaultUsage()
-		if seeded := s.Collection(UsageCollection).List(); len(seeded) > 0 {
-			u = seeded[0]
-			delete(u, "id")
-			u["object"] = "usage"
-		}
-		WriteJSON(w, http.StatusOK, u)
-	})
 	s.Handle(http.MethodGet, "/emails/metrics", emailMetrics)
 	s.Handle(http.MethodGet, "/logs", func(w http.ResponseWriter, r *http.Request, s *Server) {
 		var items []map[string]any

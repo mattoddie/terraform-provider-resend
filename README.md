@@ -27,7 +27,7 @@ Every type has a page in the [Registry documentation](https://registry.terraform
 | Suppressions | `resend_suppression` | batch add, batch remove |
 | Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | |
 | Email | | send, batch send, reschedule, cancel |
-| Account | data sources for usage, metrics, logs and OAuth grants | revoke OAuth grant |
+| Account | data sources for metrics, logs and OAuth grants | revoke OAuth grant |
 
 Audiences are not modelled: Resend has replaced them with segments. `resend_contact` is for small, curated sets such as your team; load mailing lists with the contact import action.
 

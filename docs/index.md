@@ -41,7 +41,7 @@ Data sources read objects whether or not Terraform manages them. List resources 
 | Suppressions | `resend_suppression` | `resend_suppression`, `resend_suppressions` | `resend_suppression` | `resend_suppression_batch_add`, `resend_suppression_batch_remove` |
 | Inboxes | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | `resend_inbox`, `resend_inboxes` | `resend_inbox`, `resend_inbox_label`, `resend_inbox_agent` | |
 | Email | | `resend_email`, `resend_received_email` | | `resend_email_send`, `resend_email_batch_send`, `resend_email_reschedule`, `resend_email_cancel` |
-| Account | | `resend_usage`, `resend_email_metrics`, `resend_log`, `resend_logs`, `resend_oauth_grants` | | `resend_oauth_grant_revoke` |
+| Account | | `resend_email_metrics`, `resend_log`, `resend_logs`, `resend_oauth_grants` | | `resend_oauth_grant_revoke` |
 
 Not modelled: audiences, replaced by segments ([Migrating from audiences](guides/migrating-from-audiences)), and inbox threads, drafts and received mail beyond read-only data sources. Contacts suit small, curated sets such as a team or test addresses; load mailing lists with the `resend_contact_import` action.
 

@@ -270,7 +270,8 @@ func TestAccContactSegment_refusesExisting(t *testing.T) {
 // resources reject an email address as contact_id at validate time: importing
 // would resolve it to the ID and plan a replacement.
 func TestAccContactAssociations_emailAsContactID(t *testing.T) {
-	resource.UnitTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{

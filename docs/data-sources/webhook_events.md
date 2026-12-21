@@ -43,7 +43,7 @@ check "webhook_deliveries" {
 ### Optional
 
 - `limit` (Number) How many of the webhook's newest events to read, 1 to 1000, before filtering by `status`. Defaults to 100.
-- `status` (List of String) Only list events with one of these statuses: `pending`, `attempting`, `success` or `failed`. Omit to list all. The API cannot filter, so the provider filters the events it read (see `limit`).
+- `status` (Set of String) Only list events with one of these statuses: `pending`, `attempting`, `success` or `failed`. Omit to list all. The API cannot filter, so the provider filters the events it read (see `limit`).
 
 ### Read-Only
 

@@ -10,51 +10,6 @@ import (
 	"github.com/resend/resend-go/v4"
 )
 
-// UsagePeriod is the email usage in one quota period.
-type UsagePeriod struct {
-	Used     *int64  `json:"used"`
-	Limit    *int64  `json:"limit"`
-	Sent     *int64  `json:"sent"`
-	Received *int64  `json:"received"`
-	ResetsAt *string `json:"resets_at"`
-}
-
-// UsageCount is the usage of a counted resource; a nil Limit is unlimited.
-type UsageCount struct {
-	Used           *int64  `json:"used"`
-	Limit          *int64  `json:"limit"`
-	ResetsAt       *string `json:"resets_at"`
-	NextIncreaseAt *string `json:"next_increase_at"`
-}
-
-// Usage is GET /usage. Numbers are pointers, unlike the SDK's, so a null
-// limit (no limit) is not read as 0.
-type Usage struct {
-	Emails struct {
-		Daily   UsagePeriod `json:"daily"`
-		Monthly UsagePeriod `json:"monthly"`
-	} `json:"emails"`
-	Contacts       UsageCount `json:"contacts"`
-	Segments       UsageCount `json:"segments"`
-	Broadcasts     UsageCount `json:"broadcasts"`
-	AICredits      UsageCount `json:"ai_credits"`
-	AutomationRuns UsageCount `json:"automation_runs"`
-	Domains        UsageCount `json:"domains"`
-	RateLimit      struct {
-		Limit    *int64  `json:"limit"`
-		Duration *string `json:"duration"`
-	} `json:"rate_limit"`
-}
-
-// GetUsage reads the account's usage and quotas.
-func (c *Client) GetUsage(ctx context.Context) (Usage, error) {
-	var u Usage
-	if err := c.Do(ctx, http.MethodGet, "usage", nil, &u); err != nil {
-		return Usage{}, err
-	}
-	return u, nil
-}
-
 // Log is an API request log entry. List items carry no bodies.
 type Log struct {
 	ID             string          `json:"id"`

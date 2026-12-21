@@ -47,7 +47,7 @@ action "resend_contact_import" "subscribers" {
 - `csv` (String) The CSV content. Exactly one of `csv` and `csv_file` must be set.
 - `csv_file` (String) The path of a CSV file, read when the action runs. Exactly one of `csv` and `csv_file` must be set.
 - `on_conflict` (String) What to do with a row whose email already belongs to a contact: `skip` it (the default) or `upsert` (update the contact).
-- `segment_ids` (List of String) The IDs of segments to add the imported contacts to.
+- `segment_ids` (Set of String) The IDs of segments to add the imported contacts to.
 - `topics` (Attributes List) Topic subscriptions to give the imported contacts. (see [below for nested schema](#nestedatt--topics))
 
 <a id="nestedatt--topics"></a>

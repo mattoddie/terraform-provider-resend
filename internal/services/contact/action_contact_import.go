@@ -95,7 +95,7 @@ func (a *importAction) Schema(_ context.Context, _ action.SchemaRequest, resp *a
 				Optional:   true,
 				Validators: []validator.String{stringvalidator.OneOf("upsert", "skip")},
 			},
-			"segment_ids": schema.ListAttribute{
+			"segment_ids": schema.SetAttribute{
 				MarkdownDescription: "The IDs of segments to add the imported contacts to.",
 				Optional:            true,
 				ElementType:         types.StringType,

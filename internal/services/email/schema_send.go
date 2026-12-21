@@ -154,16 +154,16 @@ func sendEmailAttributes(batch bool) map[string]schema.Attribute {
 			Optional:   true,
 			Validators: nonEmpty,
 		},
-		"scheduled_at": schema.StringAttribute{
-			MarkdownDescription: "When to send, up to 30 days ahead: an RFC 3339 timestamp (`2026-12-25T09:00:00Z`) " +
-				"or natural language (`in 1 hour`), passed to Resend as is. Omit to send at once. Change or cancel " +
-				"with `resend_email_reschedule` or `resend_email_cancel` until sent.",
-			Optional:   true,
-			Validators: nonEmpty,
-		},
 	}
 	if batch {
 		return attrs
+	}
+	attrs["scheduled_at"] = schema.StringAttribute{
+		MarkdownDescription: "When to send, up to 30 days ahead: an RFC 3339 timestamp (`2026-12-25T09:00:00Z`) " +
+			"or natural language (`in 1 hour`), passed to Resend as is. Omit to send at once. Change or cancel " +
+			"with `resend_email_reschedule` or `resend_email_cancel` until sent.",
+		Optional:   true,
+		Validators: nonEmpty,
 	}
 	attrs["attachments"] = schema.ListNestedAttribute{
 		MarkdownDescription: "Files to attach, up to 40 MB in all after Base64 encoding.",

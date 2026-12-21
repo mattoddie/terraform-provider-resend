@@ -14,7 +14,7 @@ func Resources() []func() resource.Resource { return nil }
 // DataSources returns the area's data sources.
 func DataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		NewUsageDataSource, NewEmailMetricsDataSource, NewLogDataSource, NewLogsDataSource, NewOAuthGrantsDataSource,
+		NewEmailMetricsDataSource, NewLogDataSource, NewLogsDataSource, NewOAuthGrantsDataSource,
 	}
 }
 
