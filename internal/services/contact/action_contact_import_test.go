@@ -181,7 +181,7 @@ action "resend_contact_import" "test" {
 		Steps: []resource.TestStep{
 			{
 				Config:      action(`    csv_file = "` + dir + `"`),
-				ExpectError: regexp.MustCompile(`must be a regular file of at most 50 MB`),
+				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+regular\s+file\s+of\s+at\s+most\s+50\s+MB`),
 			},
 		},
 	})

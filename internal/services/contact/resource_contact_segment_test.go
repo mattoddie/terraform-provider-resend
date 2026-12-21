@@ -282,7 +282,7 @@ resource "resend_contact_segment" "test" {
 }
 `,
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`not its email address`),
+				ExpectError: regexp.MustCompile(`not\s+its\s+email\s+address`),
 			},
 			{
 				Config: `
@@ -293,7 +293,7 @@ resource "resend_contact_topic_subscription" "test" {
 }
 `,
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`not its email address`),
+				ExpectError: regexp.MustCompile(`not\s+its\s+email\s+address`),
 			},
 		},
 	})
