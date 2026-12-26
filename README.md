@@ -75,6 +75,8 @@ OpenTofu (latest release, tested in CI) supports everything except actions and l
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing (against the fake or the real API) and proposing changes. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md); report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
+For how it was built, read [Building a Terraform provider with the Plugin Framework](https://mattoddie.dev/tools/building-a-terraform-provider/): typed schemas, resource identity, actions, `terraform query` and the fake API behind the tests.
+
 ## Versioning
 
 Releases follow [semantic versioning](https://semver.org), so pin a major version: `version = "~> 1.0"`.
