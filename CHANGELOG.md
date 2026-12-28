@@ -2,6 +2,12 @@
 
 All notable changes to this provider are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.1 (2026-12-28)
+
+### Dependencies
+
+- Updated `resend-go` to 4.20.0. The provider works as before: it doesn't use the new SDK features (security checks, new automation step types and domain subdomain settings) yet.
+
 ## 1.0.0 (2026-12-21)
 
 The first stable release. From 1.0 the provider follows semantic versioning strictly. Breaking changes, such as a removed or renamed attribute, a changed type, or a validator that rejects configuration that used to be accepted, come only in a new major version, with upgrade steps here.
