@@ -90,6 +90,14 @@ With OpenTofu: `TF_ACC_TERRAFORM_PATH=$(command -v tofu) TF_ACC_PROVIDER_HOST=re
 
 **Real API.** Set `RESEND_API_KEY` (a full-access key for a test team) and `RESEND_TEST_DOMAIN` (a subdomain you control), then `make testacc-real`, which sets `RESEND_ACC_REAL=1` (as does `make sweep`; set it yourself to run one test against the real API). Tests that need a domain skip without `RESEND_TEST_DOMAIN`, and verification tests need its records published. Tests that inject failures, edit objects behind Terraform's back or send email run only against the fake and say so when skipped. Test objects are named `tfacc-…`; `make sweep` deletes only those, never `RESEND_TEST_DOMAIN`.
 
+**Fuzzing.** The base URL, rate-limit responses and automation steps have fuzz tests, in `fuzz_test.go` beside the code. Run one for longer after changing that code:
+
+```shell
+go test -run '^$' -fuzz '^FuzzCanonicalSteps$' -fuzztime 1m ./internal/services/automation
+```
+
+If it finds a failure, Go saves the input under the package's `testdata/fuzz/`. Commit that file with the fix, so it becomes a regression test. A new fuzz test also needs a line in `fuzz.yml`, which runs each one for a minute on pull requests and weekly.
+
 **CI** (`test.yml`, on pushes and pull requests) runs the lint and vet checks, govulncheck, unit tests, a `docs/` freshness check, `make validate-examples`, and `make testacc` on Terraform 1.10, 1.14 and latest and the latest OpenTofu. Dependency review fails a pull request that adds a dependency with a known high or critical vulnerability.
 
 Secret scanning with push protection blocks pushes containing recognised secrets, including Resend API keys; use placeholders like `re_xxxxxxxx`.
