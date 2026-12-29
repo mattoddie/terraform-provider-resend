@@ -2,6 +2,12 @@
 
 All notable changes to this provider are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.2 (2026-12-29)
+
+### Dependencies
+
+- Updated `resend-go` to 4.20.1, and the libraries the provider uses to talk to Terraform, including gRPC 1.86.0 and `go-plugin` 1.8.0. The provider works as before.
+
 ## 1.0.1 (2026-12-28)
 
 ### Dependencies
