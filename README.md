@@ -4,6 +4,7 @@
 
 [![Tests](https://github.com/mattoddie/terraform-provider-resend/actions/workflows/test.yml/badge.svg)](https://github.com/mattoddie/terraform-provider-resend/actions/workflows/test.yml)
 [![Terraform Registry](https://img.shields.io/badge/registry-mattoddie%2Fresend-844fba)](https://registry.terraform.io/providers/mattoddie/resend/latest)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mattoddie/terraform-provider-resend/badge)](https://scorecard.dev/viewer/?uri=github.com/mattoddie/terraform-provider-resend)
 [![Licence: MPL-2.0](https://img.shields.io/badge/licence-MPL--2.0-blue)](LICENSE)
 
 A Terraform provider that manages a [Resend](https://resend.com) account as code: domains and their DNS records, API keys, webhooks, templates, contacts, broadcasts, automations, inboxes and more. One-off operations such as sending email are Terraform actions, so `terraform apply` never sends mail unless you invoke one. It is a community provider, not affiliated with or endorsed by Resend.
