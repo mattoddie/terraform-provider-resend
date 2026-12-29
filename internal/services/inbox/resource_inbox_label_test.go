@@ -21,20 +21,25 @@ import (
 
 const labelAddr = "resend_inbox_label.test"
 
-// labelConfig is two inboxes, "test" and "other", at the given addresses and
-// a resend_inbox_label "test" on the one named by on, with extra arguments.
-func labelConfig(address, otherAddress, on, name, extra string) string {
+// twoInboxesConfig is two inboxes, "test" and "other", at the given addresses.
+func twoInboxesConfig(address, otherAddress string) string {
 	return inboxConfig(address, "") + fmt.Sprintf(`
 resource "resend_inbox" "other" {
   email_address = %q
 }
+`, otherAddress)
+}
 
+// labelConfig is twoInboxesConfig and a resend_inbox_label "test" on the
+// inbox named by on, with extra arguments.
+func labelConfig(address, otherAddress, on, name, extra string) string {
+	return twoInboxesConfig(address, otherAddress) + fmt.Sprintf(`
 resource "resend_inbox_label" "test" {
   inbox_id = resend_inbox.%s.id
   name     = %q
 %s
 }
-`, otherAddress, on, name, extra)
+`, on, name, extra)
 }
 
 // labelImportID is the import ID of resend_inbox_label.test.
@@ -381,6 +386,9 @@ func TestAccInboxLabel_createReadBackFails(t *testing.T) {
 		PreCheck:                 func() { acctest.PreCheck(t) },
 		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
+			// The inboxes come first: created alongside the label, one of
+			// them could be read back after its POST and take the failure.
+			{Config: twoInboxesConfig(a, b)},
 			{
 				PreConfig: func() {
 					acctest.Fake().FailAfter("POST", "/inboxes/", "GET", "/inboxes/", 422, nil, failBody)
